@@ -62,38 +62,43 @@ export default function HalamanLaporan() {
           <p className="text-xs text-neutral-500">Pantau omzet, laba kotor, pengeluaran, kerugian barang, dan laba bersih.</p>
         </div>
 
-        <button
-          type="button"
-          disabled={
-            penjualan.length === 0 &&
-            pengeluaran.length === 0 &&
-            kerugian.length === 0 &&
-            belanja.length === 0 &&
-            pelanggan.length === 0 &&
-            entriHutang.length === 0 &&
-            entriLayanan.length === 0 &&
-            qrCodes.length === 0
-          }
-          onClick={() =>
-            unduhCsvLaporan(
-              penjualan,
-              pengeluaran,
-              kerugian,
-              belanja,
-              pelanggan,
-              entriHutang,
-              akunLayanan,
-              entriLayanan,
-              itemLayanan,
-              qrCodes,
-              tglMulai,
-              tglSelesai,
-            )
-          }
-          className="min-h-11 rounded-xl border border-neutral-300 bg-white px-4 text-sm font-semibold text-neutral-700 shadow-xs hover:bg-neutral-50 disabled:opacity-50"
-        >
-          Unduh CSV
-        </button>
+        <div className="flex flex-col items-end gap-1">
+          <button
+            type="button"
+            disabled={
+              penjualan.length === 0 &&
+              pengeluaran.length === 0 &&
+              kerugian.length === 0 &&
+              belanja.length === 0 &&
+              pelanggan.length === 0 &&
+              entriHutang.length === 0 &&
+              entriLayanan.length === 0 &&
+              qrCodes.length === 0
+            }
+            onClick={() =>
+              unduhCsvLaporan(
+                penjualan,
+                pengeluaran,
+                kerugian,
+                belanja,
+                pelanggan,
+                entriHutang,
+                akunLayanan,
+                entriLayanan,
+                itemLayanan,
+                qrCodes,
+                tglMulai,
+                tglSelesai,
+              )
+            }
+            className="min-h-11 rounded-xl border border-neutral-300 bg-white px-4 text-sm font-semibold text-neutral-700 shadow-xs hover:bg-neutral-50 disabled:opacity-50"
+          >
+            Unduh CSV
+          </button>
+          <p className="text-[11px] text-amber-700">
+            CSV berisi nomor rekening Anda — simpan dengan aman.
+          </p>
+        </div>
       </div>
 
       {/* Filter Periode */}
@@ -231,6 +236,33 @@ export default function HalamanLaporan() {
               </p>
             </div>
           </div>
+
+          {(ringkasan?.transferPerBank.length ?? 0) > 0 && (
+            <div className="mt-4 border-t border-line pt-3">
+              <p className="text-xs font-semibold text-muted">Rincian Transfer per Bank / Rekening</p>
+              <div className="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                {ringkasan?.transferPerBank.map((b) => (
+                  <div
+                    key={b.key}
+                    className="flex items-center justify-between rounded-xl border border-line bg-surface px-3 py-2"
+                  >
+                    <div className="min-w-0">
+                      <p className="truncate text-xs font-bold text-ink">
+                        {b.nama_bank} {b.nomor_rekening !== '-' ? `• ${b.nomor_rekening}` : ''}
+                      </p>
+                      <p className="truncate text-[11px] text-muted">
+                        {b.atas_nama !== '-' ? `a.n. ${b.atas_nama} • ` : ''}
+                        {b.jumlah_transaksi} transaksi
+                      </p>
+                    </div>
+                    <p className="shrink-0 pl-2 text-sm font-bold text-sky-text">
+                      {formatRupiah(b.total)}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
       )}
 

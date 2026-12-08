@@ -74,7 +74,7 @@ const menu: Menu[] = [
   },
   {
     ke: '/qr-bayar',
-    label: 'QR Bayar',
+    label: 'QR & Rekening Bayar',
     ikon: QrCode,
     hanyaSidebar: true,
   },

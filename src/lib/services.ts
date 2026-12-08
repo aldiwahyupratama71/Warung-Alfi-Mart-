@@ -36,10 +36,11 @@ export type InputPenjualanLayanan = {
   harga_jual: number
   modal: number
   catatan?: string
-  metode_bayar: 'tunai' | 'kasbon'
+  metode_bayar: 'tunai' | 'qris' | 'transfer' | 'kasbon'
   customer_id: string | null
   uang_diterima: number
   izinkan_saldo_minus?: boolean
+  pembayaran_ref_id?: string | null
 }
 
 const LABEL_ENTRI: Record<ServiceEntry['tipe'], string> = {
@@ -124,6 +125,7 @@ export async function simpanPenjualanLayanan(input: InputPenjualanLayanan): Prom
     p_customer_id: input.metode_bayar === 'kasbon' ? input.customer_id : null,
     p_uang_diterima: input.uang_diterima,
     p_izinkan_saldo_minus: input.izinkan_saldo_minus ?? false,
+    p_pembayaran_ref_id: input.pembayaran_ref_id ?? null,
   })
   if (error) throw new Error(error.message)
   return data as string

@@ -14,10 +14,14 @@ export class QrError extends Error {}
 export type QrCode = {
   id: string
   label: string
-  file_path: string
+  file_path: string | null
   aktif: boolean
   urutan: number
   dibuat_pada: string
+  jenis: 'qris' | 'rekening'
+  nama_bank: string | null
+  nomor_rekening: string | null
+  atas_nama: string | null
 }
 
 function validasiBerkasQr(file: File) {
@@ -168,7 +172,7 @@ export async function unduhBerkasQr(filePath: string, label: string): Promise<vo
 /** Unggah gambar QR baru + simpan baris ke tabel qr_codes */
 export async function tambahQr(label: string, file: File, urutan: number): Promise<QrCode> {
   const labelBersih = label.trim()
-  if (!labelBersih) throw new QrError('Label QR wajib diisi (contoh: QRIS Warung, BCA).')
+  if (!labelBersih) throw new QrError('Label QR wajib diisi (contoh: QRIS Warung).')
 
   const { blob, ekstensi, mime } = await prosesGambarQr(file)
   const path = `${crypto.randomUUID()}.${ekstensi}`
@@ -189,6 +193,7 @@ export async function tambahQr(label: string, file: File, urutan: number): Promi
   const { data, error: insertErr } = await getSupabase()
     .from('qr_codes')
     .insert({
+      jenis: 'qris',
       label: labelBersih,
       file_path: path,
       aktif: true,
@@ -205,10 +210,139 @@ export async function tambahQr(label: string, file: File, urutan: number): Promi
   return data as QrCode
 }
 
+export type TambahRekeningInput = {
+  label?: string
+  namaBank: string
+  nomorRekening: string
+  atasNama: string
+  urutan: number
+  file?: File | null
+}
+
+/** Tambah rekening bank/e-wallet baru */
+export async function tambahRekening(input: TambahRekeningInput): Promise<QrCode> {
+  const namaBank = input.namaBank.trim()
+  const nomorRekening = input.nomorRekening.replace(/[^0-9]/g, '')
+  const atasNama = input.atasNama.trim()
+  const label = (input.label || `${namaBank} - ${atasNama}`).trim()
+
+  if (!namaBank) throw new QrError('Nama bank/e-wallet wajib diisi.')
+  if (nomorRekening.length < 5 || nomorRekening.length > 20) {
+    throw new QrError('Nomor rekening harus terdiri dari 5 sampai 20 digit angka.')
+  }
+  if (!atasNama) throw new QrError('Nama pemilik rekening (atas nama) wajib diisi.')
+
+  // Cegah duplikat nomor rekening untuk bank yang sama
+  const { data: duplikat } = await getSupabase()
+    .from('qr_codes')
+    .select('id')
+    .eq('jenis', 'rekening')
+    .ilike('nama_bank', namaBank)
+    .eq('nomor_rekening', nomorRekening)
+    .limit(1)
+
+  if (duplikat && duplikat.length > 0) {
+    throw new QrError(`Nomor rekening ${nomorRekening} untuk ${namaBank} sudah terdaftar.`)
+  }
+
+  let path: string | null = null
+
+  if (input.file) {
+    const { blob, ekstensi, mime } = await prosesGambarQr(input.file)
+    path = `${crypto.randomUUID()}.${ekstensi}`
+    const { error: uploadErr } = await getSupabase()
+      .storage
+      .from(BUCKET_QR)
+      .upload(path, blob, {
+        contentType: mime,
+        cacheControl: '300',
+        upsert: false,
+      })
+    if (uploadErr) {
+      throw new QrError(`Gagal mengunggah gambar QR rekening: ${uploadErr.message}`)
+    }
+  }
+
+  const { data, error: insertErr } = await getSupabase()
+    .from('qr_codes')
+    .insert({
+      jenis: 'rekening',
+      label,
+      nama_bank: namaBank,
+      nomor_rekening: nomorRekening,
+      atas_nama: atasNama,
+      file_path: path,
+      aktif: true,
+      urutan: input.urutan,
+    })
+    .select()
+    .single()
+
+  if (insertErr) {
+    if (path) {
+      await getSupabase().storage.from(BUCKET_QR).remove([path])
+    }
+    if (insertErr.message.includes('unique') || insertErr.message.includes('duplicate')) {
+      throw new QrError(`Nomor rekening ${nomorRekening} untuk ${namaBank} sudah terdaftar.`)
+    }
+    throw new Error(insertErr.message)
+  }
+
+  return data as QrCode
+}
+
+/** Ubah rincian rekening bank */
+export async function ubahRekening(
+  id: string,
+  input: { label?: string; namaBank: string; nomorRekening: string; atasNama: string },
+): Promise<void> {
+  const namaBank = input.namaBank.trim()
+  const nomorRekening = input.nomorRekening.replace(/[^0-9]/g, '')
+  const atasNama = input.atasNama.trim()
+  const label = (input.label || `${namaBank} - ${atasNama}`).trim()
+
+  if (!namaBank) throw new QrError('Nama bank/e-wallet wajib diisi.')
+  if (nomorRekening.length < 5 || nomorRekening.length > 20) {
+    throw new QrError('Nomor rekening harus terdiri dari 5 sampai 20 digit angka.')
+  }
+  if (!atasNama) throw new QrError('Nama pemilik rekening (atas nama) wajib diisi.')
+
+  // Cegah duplikat nomor rekening untuk bank yang sama (kecuali diri sendiri)
+  const { data: duplikat } = await getSupabase()
+    .from('qr_codes')
+    .select('id')
+    .eq('jenis', 'rekening')
+    .ilike('nama_bank', namaBank)
+    .eq('nomor_rekening', nomorRekening)
+    .neq('id', id)
+    .limit(1)
+
+  if (duplikat && duplikat.length > 0) {
+    throw new QrError(`Nomor rekening ${nomorRekening} untuk ${namaBank} sudah terdaftar.`)
+  }
+
+  const { error } = await getSupabase()
+    .from('qr_codes')
+    .update({
+      label,
+      nama_bank: namaBank,
+      nomor_rekening: nomorRekening,
+      atas_nama: atasNama,
+    })
+    .eq('id', id)
+
+  if (error) {
+    if (error.message.includes('unique') || error.message.includes('duplicate')) {
+      throw new QrError(`Nomor rekening ${nomorRekening} untuk ${namaBank} sudah terdaftar.`)
+    }
+    throw new Error(error.message)
+  }
+}
+
 /** Ganti gambar QR yang sudah ada (unggah baru, update tabel, hapus berkas lama) */
 export async function gantiGambarQr(
   id: string,
-  pathLama: string,
+  pathLama: string | null,
   file: File,
 ): Promise<QrCode> {
   const { blob, ekstensi, mime } = await prosesGambarQr(file)
@@ -276,7 +410,7 @@ export async function ubahUrutanQr(daftar: { id: string; urutan: number }[]): Pr
   )
 }
 
-export async function hapusQr(id: string, filePath: string): Promise<void> {
+export async function hapusQr(id: string, filePath: string | null): Promise<void> {
   const { error } = await getSupabase().from('qr_codes').delete().eq('id', id)
   if (error) throw new Error(error.message)
   if (filePath) {

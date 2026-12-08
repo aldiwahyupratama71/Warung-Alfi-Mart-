@@ -57,8 +57,8 @@ const daftar = [
   },
   {
     ke: '/qr-bayar',
-    label: 'QR Bayar',
-    ket: 'Kelola gambar QRIS dan QR transfer bank.',
+    label: 'QR & Rekening Bayar',
+    ket: 'Kelola gambar QRIS dan rekening bank / dompet digital.',
     ikon: QrCode,
   },
   {

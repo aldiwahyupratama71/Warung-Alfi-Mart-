@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useAutoAnimate } from '@formkit/auto-animate/react'
-import { AlertTriangle, CheckCircle2, QrCode as QrIcon, Smartphone } from 'lucide-react'
+import { AlertTriangle, Building2, Check, CheckCircle2, Copy, QrCode as QrIcon, Smartphone } from 'lucide-react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { formatRupiah, formatStok } from '../lib/format'
@@ -31,6 +31,8 @@ export default function HalamanKasir() {
   const [keranjang, setKeranjang] = useState<ItemKeranjang[]>([])
   const [metodeBayar, setMetodeBayar] = useState<'tunai' | 'qris' | 'transfer' | 'kasbon'>('tunai')
   const [qrTerpilihId, setQrTerpilihId] = useState<string>('')
+  const [rekeningTerpilihId, setRekeningTerpilihId] = useState<string>('')
+  const [salinRekId, setSalinRekId] = useState<string | null>(null)
   const [customerId, setCustomerId] = useState<string>('')
   const [cariPelanggan, setCariPelanggan] = useState('')
   const [uangDiterima, setUangDiterima] = useState('')
@@ -84,11 +86,20 @@ export default function HalamanKasir() {
   const pelangganList = qPelanggan.data ?? []
   const qrList = qQr.data ?? []
 
-  // Pilih otomatis QR pertama jika belum memilih
-  const qrAktif = useMemo(() => {
-    if (qrList.length === 0) return null
-    return qrList.find((q) => q.id === qrTerpilihId) ?? qrList[0]
-  }, [qrList, qrTerpilihId])
+  const qrisList = useMemo(() => qrList.filter((q) => q.jenis === 'qris'), [qrList])
+  const rekeningList = useMemo(() => qrList.filter((q) => q.jenis === 'rekening'), [qrList])
+
+  // Pilih otomatis QRIS pertama jika belum memilih
+  const qrisAktif = useMemo(() => {
+    if (qrisList.length === 0) return null
+    return qrisList.find((q) => q.id === qrTerpilihId) ?? qrisList[0]
+  }, [qrisList, qrTerpilihId])
+
+  // Untuk Transfer, kasir wajib memilih bank/rekening secara eksplisit
+  const rekeningAktif = useMemo(() => {
+    if (!rekeningTerpilihId) return null
+    return rekeningList.find((r) => r.id === rekeningTerpilihId) ?? null
+  }, [rekeningList, rekeningTerpilihId])
 
   const pelangganTersaring = useMemo(() => {
     const q = cariPelanggan.trim().toLowerCase()
@@ -153,11 +164,19 @@ export default function HalamanKasir() {
         jumlah: k.jumlah,
         izinkan_stok_minus: izinkanStokMinus,
       }))
+      const pembayaranRefId =
+        metodeBayar === 'qris'
+          ? (qrisAktif?.id ?? null)
+          : metodeBayar === 'transfer'
+            ? (rekeningAktif?.id ?? null)
+            : null
+
       await simpanPenjualan(
         items,
         uangAngka,
         metodeBayar,
         metodeBayar === 'kasbon' ? customerId : null,
+        pembayaranRefId,
       )
     },
     onSuccess: () => {
@@ -165,6 +184,7 @@ export default function HalamanKasir() {
       setKeranjang([])
       setUangDiterima('')
       setMetodeBayar('tunai')
+      setRekeningTerpilihId('')
       setCustomerId('')
       setCariPelanggan('')
       setKonfirmasiMinus(null)
@@ -506,31 +526,31 @@ export default function HalamanKasir() {
                   </div>
                 )}
 
-                {adalahNonTunai ? (
+                {metodeBayar === 'qris' ? (
                   <div className="space-y-3">
-                    {qrList.length === 0 ? (
+                    {qrisList.length === 0 ? (
                       <div className="rounded-xl border border-line bg-page p-4 text-center text-sm text-muted space-y-2">
                         <QrIcon className="mx-auto h-7 w-7 text-muted" aria-hidden="true" />
-                        <p>Belum ada gambar QR Bayar yang diunggah.</p>
+                        <p>Belum ada gambar QRIS yang diunggah.</p>
                         <Link
                           to="/qr-bayar"
                           className="inline-flex min-h-10 items-center rounded-xl bg-sky px-4 text-xs font-semibold text-ink"
                         >
-                          Tambah QR Bayar
+                          Tambah QRIS
                         </Link>
                       </div>
                     ) : (
                       <div className="space-y-3 rounded-2xl border border-line bg-page p-3">
-                        {/* Pemilih QR */}
-                        {qrList.length > 1 && (
+                        {/* Pemilih QRIS */}
+                        {qrisList.length > 1 && (
                           <div className="flex flex-wrap gap-1.5">
-                            {qrList.map((q) => (
+                            {qrisList.map((q) => (
                               <button
                                 key={q.id}
                                 type="button"
                                 onClick={() => setQrTerpilihId(q.id)}
                                 className={`min-h-9 rounded-lg px-3 text-xs font-semibold ${
-                                  qrAktif?.id === q.id
+                                  qrisAktif?.id === q.id
                                     ? 'bg-sky text-ink'
                                     : 'border border-line bg-white text-muted hover:text-ink'
                                 }`}
@@ -541,14 +561,14 @@ export default function HalamanKasir() {
                           </div>
                         )}
 
-                        {qrAktif && (
+                        {qrisAktif && (
                           <div className="flex flex-col items-center gap-2 rounded-xl bg-white p-3 border border-line">
                             <span className="text-xs font-semibold text-muted">
-                              {qrAktif.label}
+                              {qrisAktif.label}
                             </span>
                             <QrGambar
-                              filePath={qrAktif.file_path}
-                              alt={qrAktif.label}
+                              filePath={qrisAktif.file_path}
+                              alt={qrisAktif.label}
                               className="w-full max-w-[280px] aspect-square"
                             />
                             <div className="mt-1 text-center">
@@ -571,6 +591,119 @@ export default function HalamanKasir() {
                       <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-warn" aria-hidden="true" />
                       <span>
                         Cek notifikasi atau mutasi bank sebelum menyimpan. Aplikasi tidak memverifikasi pembayaran secara otomatis.
+                      </span>
+                    </div>
+                  </div>
+                ) : metodeBayar === 'transfer' ? (
+                  <div className="space-y-3">
+                    {rekeningList.length === 0 ? (
+                      <div className="rounded-xl border border-line bg-page p-4 text-center text-sm text-muted space-y-2">
+                        <Building2 className="mx-auto h-7 w-7 text-muted" aria-hidden="true" />
+                        <p>Belum ada rekening bank / dompet digital yang disimpan.</p>
+                        <Link
+                          to="/qr-bayar"
+                          className="inline-flex min-h-10 items-center rounded-xl bg-sky px-4 text-xs font-semibold text-ink"
+                        >
+                          Tambah Rekening
+                        </Link>
+                      </div>
+                    ) : (
+                      <div className="space-y-3 rounded-2xl border border-line bg-page p-3">
+                        <div className="space-y-1.5">
+                          <p className="text-xs font-semibold text-ink">
+                            Pilih Bank / Rekening Tujuan *
+                          </p>
+                          <div className="flex flex-wrap gap-1.5">
+                            {rekeningList.map((r) => (
+                              <button
+                                key={r.id}
+                                type="button"
+                                onClick={() => setRekeningTerpilihId(r.id)}
+                                className={`min-h-10 rounded-xl px-3 text-xs font-semibold ${
+                                  rekeningAktif?.id === r.id
+                                    ? 'bg-ink text-white shadow-xs'
+                                    : 'border border-line bg-white text-ink hover:bg-page'
+                                }`}
+                              >
+                                {r.nama_bank} {r.atas_nama ? `• ${r.atas_nama}` : ''}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+
+                        {!rekeningAktif ? (
+                          <div className="rounded-xl border border-dashed border-line bg-white p-4 text-center text-xs text-muted">
+                            Ketuk salah satu bank / dompet digital di atas untuk melihat nomor rekening.
+                          </div>
+                        ) : (
+                          <div className="flex flex-col items-center gap-2 rounded-xl border border-line bg-white p-4 text-center">
+                            <span className="rounded-md bg-sky/30 px-2.5 py-0.5 text-xs font-bold text-ink">
+                              {rekeningAktif.nama_bank}
+                            </span>
+                            <p className="font-mono text-2xl font-extrabold tracking-wider text-ink">
+                              {rekeningAktif.nomor_rekening}
+                            </p>
+                            <p className="text-xs text-muted">
+                              a.n. <strong className="text-ink">{rekeningAktif.atas_nama}</strong>
+                            </p>
+
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                try {
+                                  await navigator.clipboard.writeText(rekeningAktif.nomor_rekening ?? '')
+                                  setSalinRekId(rekeningAktif.id)
+                                  setTimeout(
+                                    () => setSalinRekId((curr) => (curr === rekeningAktif.id ? null : curr)),
+                                    1800,
+                                  )
+                                } catch {
+                                  setErrorKasir('Gagal menyalin nomor rekening.')
+                                }
+                              }}
+                              className="min-h-9 inline-flex items-center gap-1.5 rounded-lg border border-line bg-page px-3 text-xs font-semibold text-ink hover:bg-white"
+                            >
+                              {salinRekId === rekeningAktif.id ? (
+                                <>
+                                  <Check className="h-3.5 w-3.5 text-ok" aria-hidden="true" />
+                                  <span className="text-ok">Nomor Tersalin</span>
+                                </>
+                              ) : (
+                                <>
+                                  <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                                  <span>Salin nomor</span>
+                                </>
+                              )}
+                            </button>
+
+                            {rekeningAktif.file_path && (
+                              <QrGambar
+                                filePath={rekeningAktif.file_path}
+                                alt={rekeningAktif.label}
+                                className="mt-1 w-full max-w-[200px] aspect-square"
+                              />
+                            )}
+
+                            <div className="mt-2 border-t border-line pt-2 w-full">
+                              <p className="text-xs font-medium text-muted">Total yang harus dibayar</p>
+                              <p className="text-3xl font-extrabold tracking-tight text-ink">
+                                {formatRupiah(totalBelanja)}
+                              </p>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    <div className="flex items-center justify-between rounded-xl bg-page px-3 py-2 text-xs text-muted">
+                      <span>Uang diterima (otomatis sama total)</span>
+                      <span className="font-bold text-ink">{formatRupiah(totalBelanja)}</span>
+                    </div>
+
+                    <div className="flex items-start gap-2 rounded-xl border border-warn/40 bg-amber-50 p-3 text-xs font-medium text-amber-900">
+                      <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-warn" aria-hidden="true" />
+                      <span>
+                        Cek mutasi bank sebelum menyimpan. Aplikasi tidak memverifikasi transfer secara otomatis.
                       </span>
                     </div>
                   </div>
@@ -650,6 +783,7 @@ export default function HalamanKasir() {
                     keranjang.length === 0 ||
                     uangKurang ||
                     (metodeBayar === 'kasbon' && !customerId) ||
+                    (metodeBayar === 'transfer' && !rekeningAktif) ||
                     mutSimpan.isPending
                   }
                   onClick={() => {
@@ -726,12 +860,17 @@ export default function HalamanKasir() {
                             )}
                             {s.metode_bayar === 'qris' && (
                               <span className="rounded-lg bg-sky-soft px-2 py-0.5 text-xs font-bold text-sky-text">
-                                QRIS
+                                QRIS{s.qr_codes?.label ? ` • ${s.qr_codes.label}` : ''}
                               </span>
                             )}
                             {s.metode_bayar === 'transfer' && (
                               <span className="rounded-lg bg-sky-soft px-2 py-0.5 text-xs font-bold text-sky-text">
                                 TRANSFER
+                                {s.qr_codes?.nama_bank
+                                  ? ` • ${s.qr_codes.nama_bank}`
+                                  : s.qr_codes?.label
+                                    ? ` • ${s.qr_codes.label}`
+                                    : ''}
                               </span>
                             )}
                           </div>
@@ -921,6 +1060,7 @@ export default function HalamanKasir() {
         <LayananForm
           akun={qAkunLayanan.data ?? []}
           pelanggan={pelangganList}
+          qrList={qrList}
           onTutup={() => setModalLayanan(false)}
           onSukses={(pesan) => {
             setModalLayanan(false)

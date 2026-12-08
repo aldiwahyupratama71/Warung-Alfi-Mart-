@@ -32,6 +32,15 @@ export type RingkasanLaporan = {
   totalKasbonPeriode: number
   /** Uang laci fisik hanya dari metode bayar tunai */
   uangLaciTunaiPeriode: number
+  /** Rincian penjualan transfer per bank/rekening */
+  transferPerBank: {
+    key: string
+    nama_bank: string
+    nomor_rekening: string
+    atas_nama: string
+    jumlah_transaksi: number
+    total: number
+  }[]
 }
 
 export type ProdukTerlaris = {
@@ -64,7 +73,7 @@ export async function ambilRingkasanLaporan(
     await Promise.all([
     getSupabase()
       .from('sales')
-      .select('*, sale_items(*, products(nama, satuan))')
+      .select('*, qr_codes(id, jenis, label, nama_bank, nomor_rekening, atas_nama), sale_items(*, products(nama, satuan))')
       .eq('status', 'selesai')
       .gte('waktu', `${tglMulai}T00:00:00+07:00`)
       .lte('waktu', `${tglSelesai}T23:59:59+07:00`)
@@ -108,7 +117,7 @@ export async function ambilRingkasanLaporan(
       .select('*'),
     getSupabase()
       .from('qr_codes')
-      .select('id, label, file_path, aktif, urutan, dibuat_pada')
+      .select('id, jenis, label, nama_bank, nomor_rekening, atas_nama, file_path, aktif, urutan, dibuat_pada')
       .order('urutan', { ascending: true }),
   ])
 
@@ -150,6 +159,10 @@ export async function ambilRingkasanLaporan(
   let totalKasbonPeriode = 0
 
   const petaProduk: Record<string, { nama: string; satuan: string; total_terjual: number; total_omzet: number }> = {}
+  const petaTransferBank: Record<
+    string,
+    { nama_bank: string; nomor_rekening: string; atas_nama: string; jumlah_transaksi: number; total: number }
+  > = {}
 
   for (const s of penjualan) {
     const tglS = new Date(s.waktu).toLocaleDateString('sv-SE', { timeZone: 'Asia/Jakarta' })
@@ -163,8 +176,25 @@ export async function ambilRingkasanLaporan(
     const metode = s.metode_bayar ?? 'tunai'
     if (metode === 'tunai') totalTunaiPeriode += s.total
     else if (metode === 'qris') totalQrisPeriode += s.total
-    else if (metode === 'transfer') totalTransferPeriode += s.total
-    else if (metode === 'kasbon') totalKasbonPeriode += s.total
+    else if (metode === 'transfer') {
+      totalTransferPeriode += s.total
+      const ref = s.qr_codes
+      const key = ref?.id ?? 'lainnya'
+      const nama_bank = ref?.nama_bank ?? ref?.label ?? 'Transfer (Lainnya)'
+      const nomor_rekening = ref?.nomor_rekening ?? '-'
+      const atas_nama = ref?.atas_nama ?? '-'
+      if (!petaTransferBank[key]) {
+        petaTransferBank[key] = {
+          nama_bank,
+          nomor_rekening,
+          atas_nama,
+          jumlah_transaksi: 0,
+          total: 0,
+        }
+      }
+      petaTransferBank[key].jumlah_transaksi += 1
+      petaTransferBank[key].total += s.total
+    } else if (metode === 'kasbon') totalKasbonPeriode += s.total
 
     if (layanan) {
       totalOmzetLayananPeriode += s.total
@@ -218,6 +248,10 @@ export async function ambilRingkasanLaporan(
   }))
   terlaris.sort((a, b) => b.total_terjual - a.total_terjual)
 
+  const transferPerBank = Object.entries(petaTransferBank)
+    .map(([key, v]) => ({ key, ...v }))
+    .sort((a, b) => b.total - a.total)
+
   return {
     ringkasan: {
       omzetHariIni,
@@ -239,6 +273,7 @@ export async function ambilRingkasanLaporan(
       totalTransferPeriode,
       totalKasbonPeriode,
       uangLaciTunaiPeriode: totalTunaiPeriode,
+      transferPerBank,
     },
     penjualan,
     pengeluaran,
@@ -355,11 +390,17 @@ export function unduhCsvLaporan(
   }
 
   baris.push('')
-  baris.push('=== QR BAYAR (TANPA GAMBAR) ===')
-  baris.push('ID,Label,File Path,Aktif,Urutan,Dibuat Pada')
+  baris.push('=== QR & REKENING BAYAR (TANPA GAMBAR) ===')
+  baris.push('ID,Jenis,Label,Nama Bank,Nomor Rekening,Atas Nama,File Path,Aktif,Urutan,Dibuat Pada')
   for (const q of qrCodes) {
-    const label = q.label.replace(/"/g, '""')
-    baris.push(`"${q.id}","${label}","${q.file_path}",${q.aktif},${q.urutan},"${q.dibuat_pada}"`)
+    const label = (q.label || '').replace(/"/g, '""')
+    const bank = (q.nama_bank || '').replace(/"/g, '""')
+    const norek = (q.nomor_rekening || '').replace(/"/g, '""')
+    const atasNama = (q.atas_nama || '').replace(/"/g, '""')
+    const filePath = (q.file_path || '').replace(/"/g, '""')
+    baris.push(
+      `"${q.id}","${q.jenis ?? 'qris'}","${label}","${bank}","${norek}","${atasNama}","${filePath}",${q.aktif},${q.urutan},"${q.dibuat_pada}"`,
+    )
   }
 
   const blob = new Blob([baris.join('\n')], { type: 'text/csv;charset=utf-8;' })

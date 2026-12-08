@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { ambilSignedUrlQr } from '../lib/api'
 
 type Props = {
-  filePath: string
+  filePath: string | null
   alt: string
   className?: string
 }
@@ -13,10 +13,14 @@ type Props = {
 export default function QrGambar({ filePath, alt, className = '' }: Props) {
   const { data: url, isLoading, isError } = useQuery({
     queryKey: ['qr-signed-url', filePath],
-    queryFn: () => ambilSignedUrlQr(filePath, 300),
+    queryFn: () => ambilSignedUrlQr(filePath ?? '', 300),
     staleTime: 4 * 60 * 1000, // Segarkan sebelum kedaluwarsa 5 menit
     enabled: Boolean(filePath),
   })
+
+  if (!filePath) {
+    return null
+  }
 
   if (isLoading) {
     return (

@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { formatRupiah } from '../lib/format'
 import type { Customer } from '../lib/debt'
+import type { QrCode } from '../lib/api'
 import {
   errorSaldoKurang,
   simpanPenjualanLayanan,
@@ -23,6 +24,7 @@ function jenisDariNamaAkun(nama?: string): string {
 type Props = {
   akun: ServiceAccount[]
   pelanggan: Customer[]
+  qrList?: QrCode[]
   onTutup: () => void
   onSukses: (pesan: string) => void
 }
@@ -31,7 +33,7 @@ type Props = {
  * Form singkat transaksi layanan (pulsa / token listrik / DANA).
  * Transaksi ini TERPISAH dari keranjang barang, jadi tidak menyentuh stok.
  */
-export default function LayananForm({ akun, pelanggan, onTutup, onSukses }: Props) {
+export default function LayananForm({ akun, pelanggan, qrList = [], onTutup, onSukses }: Props) {
   const qc = useQueryClient()
 
   const [accountId, setAccountId] = useState(akun[0]?.account_id ?? '')
@@ -41,11 +43,24 @@ export default function LayananForm({ akun, pelanggan, onTutup, onSukses }: Prop
   const [hargaJual, setHargaJual] = useState('')
   const [modal, setModal] = useState('')
   const [catatan, setCatatan] = useState('')
-  const [metode, setMetode] = useState<'tunai' | 'kasbon'>('tunai')
+  const [metode, setMetode] = useState<'tunai' | 'qris' | 'transfer' | 'kasbon'>('tunai')
+  const [qrisId, setQrisId] = useState('')
+  const [rekeningId, setRekeningId] = useState('')
   const [customerId, setCustomerId] = useState('')
   const [uangDiterima, setUangDiterima] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [konfirmasiSaldo, setKonfirmasiSaldo] = useState<string | null>(null)
+
+  const qrisList = useMemo(() => qrList.filter((q) => q.jenis === 'qris'), [qrList])
+  const rekeningList = useMemo(() => qrList.filter((q) => q.jenis === 'rekening'), [qrList])
+  const qrisAktif = useMemo(
+    () => qrisList.find((q) => q.id === qrisId) ?? qrisList[0] ?? null,
+    [qrisList, qrisId],
+  )
+  const rekeningAktif = useMemo(
+    () => rekeningList.find((r) => r.id === rekeningId) ?? null,
+    [rekeningList, rekeningId],
+  )
 
   const akunDipilih = akun.find((a) => a.account_id === accountId)
 
@@ -61,7 +76,8 @@ export default function LayananForm({ akun, pelanggan, onTutup, onSukses }: Prop
 
   const angka = (v: string) => parseFloat(v || '0') || 0
   const total = Math.round(angka(hargaJual))
-  const uang = angka(uangDiterima)
+  const nonTunai = metode === 'qris' || metode === 'transfer'
+  const uang = nonTunai ? total : angka(uangDiterima)
   const kembalian =
     metode === 'tunai'
       ? Math.max(0, Math.round(uang - total))
@@ -73,8 +89,15 @@ export default function LayananForm({ akun, pelanggan, onTutup, onSukses }: Prop
   const saldoKurang = akunDipilih ? akunDipilih.saldo < angka(modal) : false
 
   const mutSimpan = useMutation({
-    mutationFn: (izinkanSaldoMinus: boolean) =>
-      simpanPenjualanLayanan({
+    mutationFn: (izinkanSaldoMinus: boolean) => {
+      const pembayaran_ref_id =
+        metode === 'qris'
+          ? (qrisAktif?.id ?? null)
+          : metode === 'transfer'
+            ? (rekeningAktif?.id ?? null)
+            : null
+
+      return simpanPenjualanLayanan({
         account_id: accountId,
         jenis,
         nominal: angka(nominal),
@@ -85,7 +108,9 @@ export default function LayananForm({ akun, pelanggan, onTutup, onSukses }: Prop
         customer_id: customerId || null,
         uang_diterima: uang,
         izinkan_saldo_minus: izinkanSaldoMinus,
-      }),
+        pembayaran_ref_id,
+      })
+    },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['riwayat-penjualan'] })
       qc.invalidateQueries({ queryKey: ['layanan-akun'] })
@@ -109,6 +134,7 @@ export default function LayananForm({ akun, pelanggan, onTutup, onSukses }: Prop
     if (angka(nominal) <= 0) return setError('Nominal harus lebih besar dari 0.')
     if (angka(hargaJual) < 0 || angka(modal) < 0) return setError('Harga jual dan modal tidak boleh negatif.')
     if (metode === 'kasbon' && !customerId) return setError('Pelanggan wajib dipilih untuk kasbon.')
+    if (metode === 'transfer' && !rekeningAktif) return setError('Pilih bank / rekening tujuan terlebih dahulu.')
     if (uangKurang) return setError('Uang diterima kurang dari total.')
     mutSimpan.mutate(false)
   }
@@ -239,21 +265,65 @@ export default function LayananForm({ akun, pelanggan, onTutup, onSukses }: Prop
 
           <div>
             <span className="text-sm font-medium text-ink">Metode bayar</span>
-            <div className="mt-1 flex rounded-xl bg-surface p-1">
-              {(['tunai', 'kasbon'] as const).map((m) => (
+            <div className="mt-1 grid grid-cols-4 gap-1 rounded-xl bg-surface p-1">
+              {(['tunai', 'qris', 'transfer', 'kasbon'] as const).map((m) => (
                 <button
                   key={m}
                   type="button"
                   onClick={() => setMetode(m)}
-                  className={`min-h-10 flex-1 rounded-lg text-sm font-semibold capitalize ${
+                  className={`min-h-10 rounded-lg text-xs sm:text-sm font-semibold capitalize ${
                     metode === m ? 'bg-sky text-ink' : 'text-muted'
                   }`}
                 >
-                  {m}
+                  {m === 'qris' ? 'QRIS' : m}
                 </button>
               ))}
             </div>
           </div>
+
+          {metode === 'qris' && qrisList.length > 0 && (
+            <label className="block">
+              <span className="text-sm font-medium text-ink">QRIS Tujuan</span>
+              <select
+                value={qrisAktif?.id ?? ''}
+                onChange={(e) => setQrisId(e.target.value)}
+                className="mt-1 min-h-11 w-full rounded-xl border border-line bg-white px-3 text-base text-ink outline-none focus:border-navy"
+              >
+                {qrisList.map((q) => (
+                  <option key={q.id} value={q.id}>
+                    {q.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+
+          {metode === 'transfer' && (
+            <div className="space-y-2 rounded-xl border border-line bg-surface p-3">
+              <label className="block">
+                <span className="text-xs font-semibold text-ink">Bank / Rekening Tujuan *</span>
+                <select
+                  value={rekeningId}
+                  onChange={(e) => setRekeningId(e.target.value)}
+                  className="mt-1 min-h-11 w-full rounded-xl border border-line bg-white px-3 text-sm text-ink outline-none focus:border-navy"
+                >
+                  <option value="">— pilih bank / rekening —</option>
+                  {rekeningList.map((r) => (
+                    <option key={r.id} value={r.id}>
+                      {r.nama_bank} • {r.nomor_rekening} (a.n. {r.atas_nama})
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {rekeningAktif && (
+                <div className="rounded-lg bg-white p-2.5 text-xs border border-line">
+                  <p className="font-bold text-ink">{rekeningAktif.nama_bank}</p>
+                  <p className="font-mono text-base font-bold text-ink">{rekeningAktif.nomor_rekening}</p>
+                  <p className="text-muted">a.n. {rekeningAktif.atas_nama}</p>
+                </div>
+              )}
+            </div>
+          )}
 
           {metode === 'kasbon' && (
             <label className="block">
@@ -273,37 +343,41 @@ export default function LayananForm({ akun, pelanggan, onTutup, onSukses }: Prop
             </label>
           )}
 
-          <label className="block">
-            <span className="text-sm font-medium text-ink">
-              Uang diterima {metode === 'tunai' ? '*' : '(opsional)'}
-            </span>
-            <input
-              type="number"
-              inputMode="decimal"
-              min={0}
-              value={uangDiterima}
-              onChange={(e) => setUangDiterima(e.target.value)}
-              placeholder={metode === 'tunai' ? String(total || '') : '0 bila belum bayar'}
-              className="mt-1 min-h-11 w-full rounded-xl border border-line px-3 text-base text-ink outline-none focus:border-navy"
-            />
-            {metode === 'kasbon' && sisaHutang > 0 && (
-              <span className="mt-1 block text-xs font-semibold text-warn">
-                Sisa jadi kasbon {formatRupiah(sisaHutang)}
-              </span>
-            )}
-          </label>
+          {!nonTunai && (
+            <>
+              <label className="block">
+                <span className="text-sm font-medium text-ink">
+                  Uang diterima {metode === 'tunai' ? '*' : '(opsional)'}
+                </span>
+                <input
+                  type="number"
+                  inputMode="decimal"
+                  min={0}
+                  value={uangDiterima}
+                  onChange={(e) => setUangDiterima(e.target.value)}
+                  placeholder={metode === 'tunai' ? String(total || '') : '0 bila belum bayar'}
+                  className="mt-1 min-h-11 w-full rounded-xl border border-line px-3 text-base text-ink outline-none focus:border-navy"
+                />
+                {metode === 'kasbon' && sisaHutang > 0 && (
+                  <span className="mt-1 block text-xs font-semibold text-warn">
+                    Sisa jadi kasbon {formatRupiah(sisaHutang)}
+                  </span>
+                )}
+              </label>
 
-          {/* Kolom kembalian otomatis dari hitungan uang diterima − harga jual */}
-          <label className="block">
-            <span className="text-sm font-medium text-ink">Kembalian</span>
-            <input
-              type="text"
-              readOnly
-              tabIndex={-1}
-              value={formatRupiah(kembalian)}
-              className="mt-1 min-h-11 w-full rounded-xl border border-line bg-surface px-3 text-base font-bold text-ink outline-none"
-            />
-          </label>
+              {/* Kolom kembalian otomatis dari hitungan uang diterima − harga jual */}
+              <label className="block">
+                <span className="text-sm font-medium text-ink">Kembalian</span>
+                <input
+                  type="text"
+                  readOnly
+                  tabIndex={-1}
+                  value={formatRupiah(kembalian)}
+                  className="mt-1 min-h-11 w-full rounded-xl border border-line bg-surface px-3 text-base font-bold text-ink outline-none"
+                />
+              </label>
+            </>
+          )}
 
           <div className="rounded-xl bg-surface p-3 text-sm">
             <div className="flex justify-between">
@@ -325,7 +399,11 @@ export default function LayananForm({ akun, pelanggan, onTutup, onSukses }: Prop
             <button type="button" onClick={onTutup} className="btn-sekunder flex-1">
               Batal
             </button>
-            <button type="submit" disabled={mutSimpan.isPending} className="btn-utama flex-1">
+            <button
+              type="submit"
+              disabled={mutSimpan.isPending || (metode === 'transfer' && !rekeningAktif)}
+              className="btn-utama flex-1"
+            >
               {mutSimpan.isPending ? 'Menyimpan…' : 'Simpan Layanan'}
             </button>
           </div>
