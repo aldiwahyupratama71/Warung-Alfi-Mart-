@@ -200,3 +200,4 @@ supabase/migrations/
 | 10 | Kasbon pelanggan | ✅ selesai |
 
 PWA, deploy Cloudflare Pages, dan domain dikerjakan setelah TAHAP 6.
+
