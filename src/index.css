@@ -5,12 +5,34 @@
 @import "@fontsource/inter/700.css";
 
 /*
-  Token warna: hijau sebagai warna utama, merah hanya untuk peringatan stok.
-  Warna utama warung: #1F7A4D (hijau tua, tidak menyilaukan di HP).
+  Tema warung — SATU tempat untuk semua warna (TAHAP 12).
+  Palet:
+    ink      #0B0B0C  teks utama & sidebar
+    surface  #F4F6F8  latar halaman
+    sky      #38BDF8  tombol utama & menu aktif (teks di atasnya WAJIB hitam)
+    navy     #0369A1  teks aksen
+    danger   #C62828  merah  — hanya grafik & peringatan stok
+    warn     #E0A100  kuning — hanya grafik & peringatan stok
+    ok       #2E7D32  hijau  — hanya grafik & peringatan stok
 */
 @theme {
   --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
 
+  --color-ink: #0b0b0c;
+  --color-surface: #f4f6f8;
+  --color-sky: #38bdf8;
+  --color-sky-soft: #e3f3fd;
+  --color-navy: #0369a1;
+  --color-line: #e6e8eb;
+  --color-muted: #6b7280;
+
+  --color-danger: #c62828;
+  --color-warn: #e0a100;
+  --color-warn-soft: #fcf2df;
+  --color-ok: #2e7d32;
+
+  /* Ramp lama dipertahankan agar halaman yang belum disegarkan tetap utuh.
+     Akan diganti per halaman pada tahap berikutnya. */
   --color-brand-50: #f0f9f4;
   --color-brand-100: #d9f0e3;
   --color-brand-200: #b3e0c7;
@@ -30,7 +52,7 @@
   }
 
   body {
-    @apply bg-neutral-50 text-neutral-900 antialiased;
+    @apply bg-surface text-ink antialiased;
     /* Hilangkan kilatan biru saat tombol diketuk di HP */
     -webkit-tap-highlight-color: transparent;
     font-family: var(--font-sans);
@@ -39,5 +61,22 @@
   /* Ukuran dasar 17px: lebih enak dibaca di HP warung */
   html {
     font-size: 17px;
+  }
+}
+
+@layer components {
+  /* Tombol utama: latar biru langit, teks HITAM (kontras tinggi) */
+  .btn-utama {
+    @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-sky px-4 text-sm font-bold text-ink hover:brightness-95 disabled:opacity-60;
+  }
+
+  /* Tombol sekunder: putih berbingkai */
+  .btn-sekunder {
+    @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-line bg-white px-4 text-sm font-semibold text-ink hover:bg-surface;
+  }
+
+  /* Kartu standar */
+  .kartu {
+    @apply rounded-2xl border border-line bg-white p-5;
   }
 }

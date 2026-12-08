@@ -1,6 +1,7 @@
 import { useState, useMemo, useRef, useEffect } from 'react'
 import { formatRupiah, formatStok } from '../lib/format'
 import type { Produk } from '../lib/products'
+import FotoProduk from './FotoProduk'
 
 type Props = {
   produkList: Produk[]
@@ -97,6 +98,7 @@ export default function ProductSearch({
                   }}
                   className="flex min-h-14 w-full items-center justify-between gap-3 px-4 py-2.5 text-left hover:bg-brand-50"
                 >
+                  <FotoProduk nama={p.nama} fotoPath={p.foto_path} ukuran={40} />
                   <div className="min-w-0 flex-1">
                     <p className="font-semibold text-neutral-900">{p.nama}</p>
                     <p className="text-xs text-neutral-500">

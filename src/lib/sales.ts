@@ -7,6 +7,7 @@ export type ItemKeranjang = {
   harga_jual: number
   stok_saat_ini: number
   jumlah: number
+  foto_path?: string | null
 }
 
 export type SaleItemDetail = {

@@ -10,11 +10,13 @@ import Pengeluaran from './pages/Pengeluaran'
 import BarangRusak from './pages/BarangRusak'
 import DaftarBelanja from './pages/DaftarBelanja'
 import Kasbon from './pages/Kasbon'
+import Beranda from './pages/Beranda'
+import Lainnya from './pages/Lainnya'
 
 /**
  * Peta rute aplikasi.
  * /login terbuka; rute lain dibungkus ProtectedRoute sehingga wajib login.
- * Alamat tidak dikenal diarahkan ke Kasir.
+ * Beranda jadi halaman pertama; alamat tidak dikenal diarahkan ke Beranda.
  */
 export default function App() {
   return (
@@ -23,6 +25,8 @@ export default function App() {
 
       <Route element={<ProtectedRoute />}>
         <Route element={<Layout />}>
+          <Route path="/" element={<Navigate to="/beranda" replace />} />
+          <Route path="/beranda" element={<Beranda />} />
           <Route path="/kasir" element={<Kasir />} />
           <Route path="/produk" element={<Produk />} />
           <Route path="/stok" element={<Stok />} />
@@ -31,12 +35,12 @@ export default function App() {
           <Route path="/barang-rusak" element={<BarangRusak />} />
           <Route path="/daftar-belanja" element={<DaftarBelanja />} />
           <Route path="/kasbon" element={<Kasbon />} />
-          <Route path="/lainnya" element={<Navigate to="/pengeluaran" replace />} />
+          <Route path="/lainnya" element={<Lainnya />} />
           <Route path="/lainnya/pengeluaran" element={<Navigate to="/pengeluaran" replace />} />
         </Route>
       </Route>
 
-      <Route path="*" element={<Navigate to="/kasir" replace />} />
+      <Route path="*" element={<Navigate to="/beranda" replace />} />
     </Routes>
   )
 }

@@ -198,6 +198,8 @@ supabase/migrations/
 | 8 | Catatan barang rusak/hilang | ✅ selesai |
 | 9 | Daftar belanja & restock otomatis | ✅ selesai |
 | 10 | Kasbon pelanggan | ✅ selesai |
+| 11 | Foto produk (Storage + kompresi WebP) | ✅ selesai |
+| 12 | Penyegaran UI (tema, navigasi, Beranda) — fase 1 | ✅ selesai |
 
 PWA, deploy Cloudflare Pages, dan domain dikerjakan setelah TAHAP 6.
 

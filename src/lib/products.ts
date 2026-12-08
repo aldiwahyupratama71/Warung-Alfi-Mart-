@@ -16,6 +16,7 @@ export type Produk = {
   stok: number
   stok_minimum: number
   aktif: boolean
+  foto_path: string | null
   dibuat_pada: string
 }
 
@@ -78,8 +79,9 @@ async function pastikanKategori(category_id: string | null, kategoriBaru?: strin
   return category_id
 }
 
-/** Tambah produk baru + catat stok awal via RPC add_stock kalau > 0 */
-export async function tambahProduk(input: InputProduk): Promise<void> {
+/** Tambah produk baru + catat stok awal via RPC add_stock kalau > 0.
+ *  Mengembalikan ID produk baru (dipakai untuk unggah foto). */
+export async function tambahProduk(input: InputProduk): Promise<string> {
   const supabase = getSupabase()
   const category_id = await pastikanKategori(input.category_id, input.kategori_baru)
 
@@ -114,6 +116,8 @@ export async function tambahProduk(input: InputProduk): Promise<void> {
       )
     }
   }
+
+  return prod.id
 }
 
 /** Ubah produk (nama, kategori, satuan, harga, stok minimum). Harga modal/jual diubah langsung. */

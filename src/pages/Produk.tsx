@@ -10,7 +10,9 @@ import {
   type Produk,
 } from '../lib/products'
 import { imporProdukCsv, unduhTemplateCsv, type BarisCsv } from '../lib/csv'
+import { kompresGambar, simpanFotoProduk, hapusFotoProduk, urlFoto } from '../lib/api'
 import ProductSearch from '../components/ProductSearch'
+import FotoProduk from '../components/FotoProduk'
 
 export default function HalamanProduk() {
   const qc = useQueryClient()
@@ -32,6 +34,13 @@ export default function HalamanProduk() {
   const [stokAwal, setStokAwal] = useState('0')
   const [stokMin, setStokMin] = useState('0')
   const [formError, setFormError] = useState<string | null>(null)
+
+  // Foto produk (pratinjau & berkas hasil pengecilan)
+  const [fotoBlob, setFotoBlob] = useState<Blob | null>(null)
+  const [fotoUrlLokal, setFotoUrlLokal] = useState<string | null>(null)
+  const [fotoDihapus, setFotoDihapus] = useState(false)
+  const [fotoError, setFotoError] = useState<string | null>(null)
+  const [fotoMemproses, setFotoMemproses] = useState(false)
 
   // Modal Impor CSV
   const [csvBuka, setCsvBuka] = useState(false)
@@ -66,6 +75,7 @@ export default function HalamanProduk() {
     setStokAwal('0')
     setStokMin('5')
     setFormError(null)
+    bersihkanFoto()
     setFormBuka(true)
   }
 
@@ -81,7 +91,44 @@ export default function HalamanProduk() {
     setStokAwal(String(p.stok))
     setStokMin(String(p.stok_minimum))
     setFormError(null)
+    bersihkanFoto()
     setFormBuka(true)
+  }
+
+  /** Kosongkan state foto & lepas memori pratinjau */
+  function bersihkanFoto() {
+    if (fotoUrlLokal) URL.revokeObjectURL(fotoUrlLokal)
+    setFotoBlob(null)
+    setFotoUrlLokal(null)
+    setFotoDihapus(false)
+    setFotoError(null)
+    setFotoMemproses(false)
+  }
+
+  /** Kecilkan foto di browser lalu tampilkan pratinjau */
+  async function tanganiPilihFoto(file: File | undefined) {
+    if (!file) return
+    setFotoError(null)
+    setFotoMemproses(true)
+    try {
+      const blob = await kompresGambar(file)
+      if (fotoUrlLokal) URL.revokeObjectURL(fotoUrlLokal)
+      setFotoBlob(blob)
+      setFotoUrlLokal(URL.createObjectURL(blob))
+      setFotoDihapus(false)
+    } catch (err) {
+      setFotoError(err instanceof Error ? err.message : 'Foto gagal diproses.')
+    } finally {
+      setFotoMemproses(false)
+    }
+  }
+
+  function tandaiHapusFoto() {
+    if (fotoUrlLokal) URL.revokeObjectURL(fotoUrlLokal)
+    setFotoBlob(null)
+    setFotoUrlLokal(null)
+    setFotoDihapus(true)
+    setFotoError(null)
   }
 
   const mutSimpan = useMutation({
@@ -106,9 +153,16 @@ export default function HalamanProduk() {
           harga_jual: j,
           stok_minimum: sm,
         })
+
+        // Foto: hapus dulu, atau unggah pengganti
+        if (fotoDihapus && editItem.foto_path) {
+          await hapusFotoProduk(editItem.id, editItem.foto_path)
+        } else if (fotoBlob) {
+          await simpanFotoProduk(editItem.id, fotoBlob, editItem.foto_path)
+        }
       } else {
         if (isNaN(sa) || sa < 0) throw new Error('Stok awal tidak boleh negatif.')
-        await tambahProduk({
+        const idBaru = await tambahProduk({
           nama,
           category_id: categoryId || null,
           kategori_baru: pakaiKategoriBaru ? kategoriBaru : undefined,
@@ -118,11 +172,13 @@ export default function HalamanProduk() {
           stok_awal: sa,
           stok_minimum: sm,
         })
+        if (fotoBlob) await simpanFotoProduk(idBaru, fotoBlob, null)
       }
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['produk'] })
       qc.invalidateQueries({ queryKey: ['kategori'] })
+      bersihkanFoto()
       setFormBuka(false)
     },
     onError: (err) => {
@@ -260,20 +316,22 @@ export default function HalamanProduk() {
                   >
                     <div>
                       <div className="flex items-start justify-between gap-2">
-                        <div>
-                          <span className="inline-block rounded-lg bg-neutral-100 px-2 py-0.5 text-xs font-medium text-neutral-600">
-                            {p.categories?.nama ?? 'Tanpa jenis'}
-                          </span>
-                          {!p.aktif && (
-                            <span className="ml-1.5 inline-block rounded-lg bg-red-50 px-2 py-0.5 text-xs font-medium text-red-600">
-                              Nonaktif
+                        <div className="flex items-center gap-3">
+                          <FotoProduk nama={p.nama} fotoPath={p.foto_path} ukuran={52} />
+                          <div>
+                            <span className="inline-block rounded-lg bg-neutral-100 px-2 py-0.5 text-xs font-medium text-neutral-600">
+                              {p.categories?.nama ?? 'Tanpa jenis'}
                             </span>
-                          )}
+                            {!p.aktif && (
+                              <span className="ml-1.5 inline-block rounded-lg bg-red-50 px-2 py-0.5 text-xs font-medium text-red-600">
+                                Nonaktif
+                              </span>
+                            )}
+                            <h3 className="mt-1.5 text-base font-bold text-neutral-900">{p.nama}</h3>
+                          </div>
                         </div>
-                        <p className="text-lg font-bold text-brand-700">{formatRupiah(p.harga_jual)}</p>
+                        <p className="shrink-0 text-lg font-bold text-brand-700">{formatRupiah(p.harga_jual)}</p>
                       </div>
-
-                      <h3 className="mt-2 text-base font-bold text-neutral-900">{p.nama}</h3>
 
                       <div className="mt-2 flex items-center justify-between text-sm">
                         <span className={menipis && p.aktif ? 'font-semibold text-red-600' : 'text-neutral-600'}>
@@ -333,6 +391,81 @@ export default function HalamanProduk() {
                   className="mt-1 min-h-11 w-full rounded-xl border border-neutral-300 px-3 text-base outline-none focus:border-brand-600"
                 />
               </label>
+
+              <div>
+                <span className="text-sm font-medium text-neutral-700">Foto Produk</span>
+                <div className="mt-1.5 flex items-center gap-3">
+                  <div className="h-[72px] w-[72px] overflow-hidden rounded-xl border border-neutral-200 bg-neutral-100">
+                    {fotoUrlLokal ? (
+                      <img src={fotoUrlLokal} alt="Pratinjau foto" className="h-full w-full object-cover" />
+                    ) : !fotoDihapus && editItem?.foto_path ? (
+                      <img
+                        src={urlFoto(editItem.foto_path) ?? ''}
+                        alt="Foto produk saat ini"
+                        loading="lazy"
+                        className="h-full w-full object-cover"
+                      />
+                    ) : (
+                      <div className="flex h-full w-full items-center justify-center text-2xl font-bold text-neutral-400">
+                        {(nama.trim()[0] ?? '?').toUpperCase()}
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="flex flex-1 flex-col gap-2">
+                    <label className="min-h-11 cursor-pointer rounded-xl border border-brand-600 px-3 text-center text-sm font-semibold leading-[2.75rem] text-brand-700 hover:bg-brand-50">
+                      Ambil foto
+                      <input
+                        type="file"
+                        accept="image/*"
+                        capture="environment"
+                        disabled={fotoMemproses}
+                        onChange={(e) => {
+                          void tanganiPilihFoto(e.target.files?.[0])
+                          e.target.value = ''
+                        }}
+                        className="hidden"
+                      />
+                    </label>
+                    <label className="min-h-11 cursor-pointer rounded-xl border border-neutral-300 px-3 text-center text-sm font-medium leading-[2.75rem] text-neutral-700 hover:bg-neutral-50">
+                      Pilih dari galeri
+                      <input
+                        type="file"
+                        accept="image/*"
+                        disabled={fotoMemproses}
+                        onChange={(e) => {
+                          void tanganiPilihFoto(e.target.files?.[0])
+                          e.target.value = ''
+                        }}
+                        className="hidden"
+                      />
+                    </label>
+                  </div>
+                </div>
+
+                <div className="mt-2 flex items-center justify-between gap-2">
+                  <p className="text-xs text-neutral-500">
+                    {fotoMemproses
+                      ? 'Mengecilkan foto…'
+                      : 'Otomatis dikecilkan jadi WebP, sisi terpanjang 600 px, di bawah 100 KB.'}
+                  </p>
+                  {(fotoUrlLokal || (!fotoDihapus && editItem?.foto_path)) && (
+                    <button
+                      type="button"
+                      onClick={tandaiHapusFoto}
+                      className="shrink-0 text-xs font-semibold text-red-600"
+                    >
+                      Hapus foto
+                    </button>
+                  )}
+                </div>
+
+                {fotoError && (
+                  <p role="alert" className="mt-1 rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700">
+                    {fotoError}
+                  </p>
+                )}
+              </div>
 
               <div>
                 <div className="flex items-center justify-between">

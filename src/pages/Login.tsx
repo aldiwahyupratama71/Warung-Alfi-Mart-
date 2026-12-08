@@ -17,7 +17,7 @@ export default function Login() {
   const [mengirim, setMengirim] = useState(false)
 
   // Sudah login? Jangan tampilkan form lagi.
-  const tujuan = (lokasi.state as { from?: string } | null)?.from ?? '/kasir'
+  const tujuan = (lokasi.state as { from?: string } | null)?.from ?? '/beranda'
   if (!memuat && sesi) return <Navigate to={tujuan} replace />
 
   async function kirim(e: FormEvent) {

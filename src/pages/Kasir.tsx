@@ -11,6 +11,7 @@ import {
 } from '../lib/sales'
 import { ambilPelanggan, tambahPelanggan, type Customer } from '../lib/debt'
 import ProductSearch from '../components/ProductSearch'
+import FotoProduk from '../components/FotoProduk'
 
 export default function HalamanKasir() {
   const qc = useQueryClient()
@@ -89,6 +90,7 @@ export default function HalamanKasir() {
           harga_jual: p.harga_jual,
           stok_saat_ini: p.stok,
           jumlah: 1,
+          foto_path: p.foto_path,
         },
       ]
     })
@@ -285,18 +287,21 @@ export default function HalamanKasir() {
                     return (
                       <li key={item.product_id} className="py-3">
                         <div className="flex items-start justify-between gap-2">
-                          <div>
-                            <p className="font-semibold text-neutral-900">{item.nama}</p>
-                            <p className="text-xs text-neutral-500">
-                              {formatRupiah(item.harga_jual)} / {item.satuan}
-                              {stokKurang && (
-                                <span className="ml-2 font-semibold text-red-600">
-                                  (Stok sisa {formatStok(item.stok_saat_ini)})
-                                </span>
-                              )}
-                            </p>
+                          <div className="flex min-w-0 items-start gap-2.5">
+                            <FotoProduk nama={item.nama} fotoPath={item.foto_path} ukuran={36} />
+                            <div>
+                              <p className="font-semibold text-neutral-900">{item.nama}</p>
+                              <p className="text-xs text-neutral-500">
+                                {formatRupiah(item.harga_jual)} / {item.satuan}
+                                {stokKurang && (
+                                  <span className="ml-2 font-semibold text-red-600">
+                                    (Stok sisa {formatStok(item.stok_saat_ini)})
+                                  </span>
+                                )}
+                              </p>
+                            </div>
                           </div>
-                          <p className="font-bold text-neutral-900">{formatRupiah(subtotal)}</p>
+                          <p className="shrink-0 font-bold text-neutral-900">{formatRupiah(subtotal)}</p>
                         </div>
 
                         <div className="mt-2 flex items-center justify-between gap-3">
