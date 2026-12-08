@@ -13,7 +13,7 @@ Warung kelontong saat ini dicatat manual: stok, harga, penjualan, dan keuntungan
 3. Pemilik dapat melihat omzet, modal, dan laba kapan saja
 4. Biaya operasional serendah mungkin (target: hanya biaya domain)
 
-**Bukan tujuan (versi 1.0):** pembayaran digital/QRIS, struk, barcode, multi-cabang, mode offline.
+**Bukan tujuan (versi 1.0):** integrasi pembayaran digital (verifikasi QRIS otomatis), struk, barcode, multi-cabang, mode offline.
 
 ## 2. Pengguna dan Konteks
 
@@ -31,11 +31,11 @@ Warung kelontong saat ini dicatat manual: stok, harga, penjualan, dan keuntungan
 
 ## 3. Ruang Lingkup
 
-**Masuk (versi 1.0):** login, manajemen produk dan jenis, pencarian cepat, stok (barang masuk, koreksi, riwayat), kasir, riwayat penjualan dan pembatalan, dashboard dan laporan, impor produk CSV, ekspor data CSV, catatan pengeluaran, catatan barang rusak/hilang, daftar belanja, kasbon pelanggan, foto produk, PWA.
+**Masuk (versi 1.0):** login, manajemen produk dan jenis, pencarian cepat, stok (barang masuk, koreksi, riwayat), kasir, riwayat penjualan dan pembatalan, dashboard dan laporan, impor produk CSV, ekspor data CSV, catatan pengeluaran, catatan barang rusak/hilang, daftar belanja, kasbon pelanggan, foto produk, penjualan layanan (pulsa, token listrik, DANA), arsip barang tidak laku, QR bayar, cetak daftar harga, PWA.
 
 **Opsional setelah rilis:** Mode Kasir dengan PIN, daftar supplier.
 
-**Tidak masuk:** struk, barcode, pembayaran non-tunai, multi-pengguna dengan peran terpisah, mode offline.
+**Tidak masuk:** struk, barcode, integrasi pembayaran digital, multi-pengguna dengan peran terpisah, mode offline.
 
 ## 4. Kebutuhan Fungsional
 
@@ -110,6 +110,8 @@ Prioritas: **P0** wajib, **P1** penting, **P2** opsional.
 
 **Kriteria diterima:** periode dengan hari yang hampir sama ditampilkan kuning semua; batas 80% dan 110% disimpan sebagai konstanta yang mudah diubah; informasi tetap terbaca tanpa membedakan warna karena ada angka dan legenda.
 
+**Tambahan dari FR-16 dan FR-18:** laporan memisahkan baris **Layanan** (uang diterima, modal terpakai, laba) dari omzet barang, dan menampilkan total penjualan per metode bayar.
+
 ### FR-8 Ekspor Data / Cadangan (P0)
 
 - Tombol ekspor CSV untuk produk, penjualan beserta item, dan pergerakan stok
@@ -172,6 +174,45 @@ Data pengeluaran, kerugian barang, daftar belanja, pelanggan, dan kasbon (FR-11 
 
 **Kriteria diterima:** foto yang melebihi batas ukuran ditolak dengan pesan jelas; pencarian tetap menampilkan hasil dalam kurang dari 1 detik walaupun ada foto; produk tanpa foto tetap tampil rapi.
 
+### FR-16 Layanan Digital: Pulsa, Token Listrik, DANA (P1)
+
+- Hanya **pencatatan**: aplikasi tidak terhubung ke penyedia, pengisian tetap dilakukan di aplikasi agen
+- Tombol **Layanan** di Kasir membuka form singkat: akun/jenis (Pulsa, Token Listrik, DANA, lainnya), nominal, harga jual (yang dibayar pelanggan), modal (yang memotong saldo), dan catatan (nomor tujuan, opsional). Layanan disimpan sebagai transaksi terpisah, tidak dicampur ke keranjang barang
+- Setiap akun layanan punya **saldo deposit**: isi saldo menambah, setiap penjualan mengurangi sebesar modal, dan koreksi saldo bisa dilakukan jika angkanya berbeda dengan aplikasi agen
+- Halaman Saldo Layanan: saldo tiap akun, riwayat entri, batas saldo minimum, dan peringatan saldo menipis di Beranda
+- Metode bayar sama dengan transaksi barang (tunai, QRIS, transfer, kasbon)
+- Laporan memisahkan baris **Layanan**: omzet barang tidak termasuk layanan, dan laba layanan (harga jual − modal) masuk ke laba kotor
+
+**Kriteria diterima:** saldo akun sama dengan jumlah semua catatannya; membatalkan penjualan layanan mengembalikan saldo; saldo tidak cukup menampilkan peringatan yang harus dikonfirmasi; nominal penuh layanan tidak membesarkan omzet barang.
+
+### FR-17 Arsip Produk dan Barang Tidak Laku (P1)
+
+- Daftar **Barang tidak laku**: produk aktif tanpa penjualan selama periode pilihan (30, 60, atau 90 hari; bawaan 30) dan sudah dibuat lebih lama dari periode itu, lengkap dengan stok, tanggal terakhir terjual, dan nilai modal yang tertahan (stok × harga modal)
+- Aksi **Arsipkan**: produk hilang dari Kasir, pencarian, saran Daftar Belanja, dan Cetak Daftar Harga, tetapi riwayat dan laporan lama tetap utuh
+- Jika produk masih punya stok saat diarsipkan, pengguna memilih: catat sisa stok sebagai kerugian (rusak, kedaluwarsa, hilang) atau biarkan
+- Tab **Arsip** untuk melihat dan memulihkan produk
+- Catatan di halaman: barang musiman bisa tampak tidak laku padahal tidak
+
+**Kriteria diterima:** produk yang pernah terjual tidak bisa dihapus permanen; produk arsip yang dipulihkan tampil normal kembali; pengarsipan dengan pencatatan kerugian mengosongkan stok dan menambah catatan kerugian dalam satu transaksi.
+
+### FR-18 QR Bayar dan Metode Bayar Non-Tunai (P1)
+
+- Menu **QR Bayar** menyimpan beberapa gambar QR dengan label (misalnya QRIS toko, rekening bank, DANA): unggah dari galeri atau kamera, ganti, urutkan, hapus
+- Gambar disimpan di bucket Storage **privat** `qr-bayar` (terpisah dari foto produk), hanya bisa dilihat pengguna yang login lewat tautan sementara
+- Di Kasir, metode bayar menjadi **Tunai, QRIS, Transfer, Kasbon**. Untuk QRIS dan Transfer, aplikasi menampilkan QR yang dipilih dengan besar, dan total belanja besar-besar di bawahnya karena QR statis tidak membawa nominal
+- Aplikasi **tidak memverifikasi** pembayaran; tampil pengingat untuk mengecek notifikasi atau mutasi bank sebelum menyimpan
+- Uang laci hanya dihitung dari pembayaran tunai; laporan menampilkan total per metode bayar
+
+**Kriteria diterima:** QR tidak bisa dibuka tanpa login; uang diterima untuk QRIS dan Transfer otomatis sama dengan total; laporan memisahkan tunai dan non-tunai. QR dari ATM atau aplikasi bank pribadi perlu diuji dengan beberapa aplikasi pembayaran pelanggan.
+
+### FR-19 Cetak Daftar Harga (P2)
+
+- Halaman pilih jenis (semua atau sebagian), pratinjau tabel per jenis (nama, satuan, harga jual), dan tanggal cetak
+- Hanya produk aktif; **harga modal tidak pernah ikut**; produk timbangan tertulis per kg
+- Gaya cetak A4 hitam putih tanpa menu dan tombol; tombol Cetak memakai fungsi cetak browser yang juga bisa menyimpan sebagai PDF
+
+**Kriteria diterima:** hasil cetak muat rapi di A4 walau produk puluhan; produk arsip tidak ikut tercetak.
+
 ## 5. Aturan Bisnis
 
 1. **Laba transaksi** = jumlah dari (harga jual − harga modal) × jumlah per item, memakai harga saat transaksi
@@ -190,6 +231,14 @@ Data pengeluaran, kerugian barang, daftar belanja, pelanggan, dan kasbon (FR-11 
 - **Saldo kasbon** = total hutang − total pembayaran; pembayaran melebihi saldo ditolak
 - **Saran daftar belanja:** stok ≤ stok minimum, jumlah saran = 2 × stok minimum − stok saat ini
 - Pengeluaran, pelanggan, dan transaksi kasbon tidak dihapus permanen; dibatalkan lewat status
+
+**Aturan tambahan (FR-16 sampai FR-19):**
+
+- **Penjualan layanan** dicatat sebagai transaksi terpisah (`sales.jenis` = layanan); omzet barang tidak termasuk layanan, sedangkan laba layanan = harga jual − modal masuk ke laba kotor dan laba bersih
+- **Saldo akun layanan** = jumlah semua catatannya (isi saldo positif, penjualan negatif sebesar modal, koreksi bertanda); pembatalan penjualan layanan mengembalikan saldo
+- **Metode bayar:** tunai, QRIS, transfer, kasbon; uang laci hanya dari tunai; QRIS dan transfer hanya dicatat, tidak diverifikasi aplikasi
+- **Barang tidak laku:** produk aktif tanpa penjualan selama periode pilihan; nilai tertahan = stok × harga modal
+- **Arsip:** produk yang pernah terjual tidak dihapus permanen, hanya diarsipkan dan bisa dipulihkan
 
 ## 6. Alur Pengguna Utama
 
@@ -211,11 +260,21 @@ Data pengeluaran, kerugian barang, daftar belanja, pelanggan, dan kasbon (FR-11 
 
 **I. Kasbon:** di Kasir pilih pembayaran Kasbon dan pelanggan → simpan; saat pelanggan membayar, buka Lainnya → Kasbon → pilih pelanggan → Catat Pembayaran.
 
+**J. Jual token atau pulsa:** di Kasir tekan Layanan → pilih akun, isi nominal, harga jual, dan modal → pilih metode bayar → simpan; saldo akun berkurang otomatis.
+
+**K. Isi saldo layanan:** menu Lainnya → Saldo Layanan → pilih akun → Isi Saldo.
+
+**L. Bayar dengan QRIS:** di Kasir pilih metode QRIS → pilih QR → tunjukkan layar ke pelanggan → cek notifikasi bank → simpan.
+
+**M. Rapikan barang tidak laku:** Produk → Barang tidak laku → pilih Arsipkan, lalu catat sisa stok sebagai kerugian jika perlu.
+
+**N. Cetak daftar harga:** menu Lainnya → Cetak Daftar Harga → pilih jenis → Cetak atau simpan PDF.
+
 ## 7. Desain Antarmuka
 
 Gambaran desain (Kasir, Stok, Laporan) sudah dibuat: [Desain Halaman Aplikasi Warung Kelontong](https://claude.ai/artifact/RoJuhjNXJBfhFKRYLTp2cx). Prinsip: mobile-first, tombol dan huruf besar, palet hitam, putih, dan biru langit (#38BDF8, dengan teks hitam di atas biru); merah, kuning, dan hijau hanya untuk grafik omzet/laba dan peringatan stok; ikon Lucide selalu disertai label teks, navigasi bawah di HP (Beranda, Kasir, Produk, Stok, Lainnya; Laporan dibuka dari Beranda) dan menu samping di laptop. Layar Produk (form tambah/ubah) dan Riwayat Penjualan mengikuti gaya yang sama.
 
-**Menu tambahan:** navigasi bawah memuat item **Lainnya**, berisi Pengeluaran, Barang Rusak/Hilang, Daftar Belanja, dan Kasbon. Layar-layar ini belum ada di gambar desain.
+**Menu tambahan:** navigasi bawah memuat item **Lainnya**, berisi Pengeluaran, Barang Rusak/Hilang, Daftar Belanja, Kasbon, Saldo Layanan, QR Bayar, dan Cetak Daftar Harga. Layar-layar ini belum ada di gambar desain.
 
 ## 8. Kebutuhan Non-Fungsional
 
@@ -270,6 +329,17 @@ Semua tabel memiliki `id` (uuid) dan `dibuat_pada` (timestamptz).
 
 **Foto produk (FR-15):** tabel `products` mendapat kolom `foto_path` (opsional). Berkas disimpan di bucket Storage `product-photos` (baca publik, tulis hanya oleh pengguna yang login). Kuota paket Free: 1 GB file storage, terpisah dari 500 MB database.
 
+**Tabel tambahan (FR-16 sampai FR-18):**
+
+| Tabel | Kolom utama |
+| --- | --- |
+| `service_accounts` | nama, saldo\_minimum numeric(14,2), aktif boolean |
+| `service_entries` | account\_id, tipe (isi\_saldo / penjualan / koreksi), jumlah numeric(14,2) bertanda, sale\_id (opsional), catatan, waktu |
+| `service_sale_items` | sale\_id, account\_id, jenis, nominal numeric(14,2), harga\_jual numeric(14,2), modal numeric(14,2), catatan |
+| `qr_codes` | label, file\_path, aktif boolean, urutan integer |
+
+**Perubahan pada tabel yang ada:** `sales` mendapat kolom `jenis` (barang / layanan, bawaan barang), dan nilai `metode_bayar` bertambah menjadi tunai, qris, transfer, kasbon. Gambar QR disimpan di bucket Storage privat `qr-bayar`.
+
 **Fungsi database (RPC):**
 
 - `create_sale(items jsonb, uang_diterima numeric)`: membuat penjualan, item, mengurangi stok, mencatat pergerakan stok, menghitung total dan laba, dalam satu transaksi
@@ -278,6 +348,8 @@ Semua tabel memiliki `id` (uuid) dan `dibuat_pada` (timestamptz).
 - `adjust_stock(product_id uuid, stok_sebenarnya numeric, catatan text)`: koreksi stok
 
 **Fungsi tambahan:** `record_loss(product_id, jumlah, tipe, catatan)` dan `pay_debt(customer_id, jumlah, catatan)`; `create_sale` diperluas dengan `metode_bayar` dan `customer_id`; `cancel_sale` ikut membalik catatan hutang.
+
+**Fungsi tambahan (FR-16 dan FR-17):** `create_service_sale(...)`, `top_up_service(account_id, jumlah, catatan)`, `adjust_service_balance(account_id, saldo_sebenarnya, catatan)`, dan `archive_product(product_id, catat_kerugian, tipe)`; `cancel_sale` ikut mengembalikan saldo layanan.
 
 **Keamanan data:** RLS aktif; kebijakan: hanya peran `authenticated` yang boleh `select`, acc`insert`, `update`; penghapusan fisik dibatasi (gunakan kolom `aktif`). Pendaftaran publik dimatikan di pengaturan Auth Supabase.
 
@@ -306,7 +378,7 @@ Opsi berbayar jika perlu: Supabase Pro dari sekitar $25 per bulan (tidak dijeda,
 | M7 | PWA, penyempurnaan, deploy, domain | Aplikasi online |
 | M8 | Input data awal dan uji paralel dengan catatan manual selama 1 minggu | Siap dipakai penuh |
 
-**Fitur tambahan (FR-11 sampai FR-14)** dikerjakan setelah M6 dan sebelum M7: M6a Pengeluaran dan laba bersih (Prompt 7), M6b Barang rusak/hilang (Prompt 8), M6c Daftar belanja (Prompt 9), M6d Kasbon (Prompt 10). M6e Foto produk (Prompt 11), M6f Penyegaran UI (Prompt 12). Penyempurnaan dan deploy (M7) menjadi Prompt 13.
+**Fitur tambahan (FR-11 sampai FR-14)** dikerjakan setelah M6 dan sebelum M7: M6a Pengeluaran dan laba bersih (Prompt 7), M6b Barang rusak/hilang (Prompt 8), M6c Daftar belanja (Prompt 9), M6d Kasbon (Prompt 10). M6e Foto produk (Prompt 11), M6f Penyegaran UI (Prompt 12), M6g Layanan digital (Prompt 13), M6h Arsip barang tidak laku (Prompt 14), M6i QR bayar dan metode bayar (Prompt 15), M6j Cetak daftar harga (Prompt 16). Penyempurnaan dan deploy (M7) menjadi Prompt 17.
 
 ## 13. Indikator Keberhasilan
 
@@ -337,9 +409,17 @@ Opsi berbayar jika perlu: Supabase Pro dari sekitar $25 per bulan (tidak dijeda,
 
 **Risiko foto produk:** foto hanya ada di Supabase Storage dan tidak ikut ekspor CSV, sehingga foto yang hilang harus diambil ulang. Mitigasi: unduh foto berkala dari dashboard Supabase; foto diperkecil agar jauh di bawah kuota 1 GB.
 
+**Risiko layanan, QR, dan arsip:**
+
+- Modal atau harga jual layanan salah ketik, sehingga saldo dan laba layanan meleset. Mitigasi: cocokkan saldo aplikasi dengan aplikasi agen secara berkala dan gunakan koreksi saldo
+- Pelanggan menunjukkan bukti bayar palsu untuk QRIS atau transfer. Mitigasi: selalu cek notifikasi atau mutasi bank sebelum menyimpan; aplikasi tidak memverifikasi
+- Gambar QR memuat nama dan data rekening. Mitigasi: bucket privat dengan tautan sementara; jangan masukkan ke ekspor atau repo
+- Barang musiman terlihat tidak laku lalu diarsipkan terlalu cepat. Mitigasi: arsip bisa dipulihkan dan riwayat tidak hilang
+- Perubahan Kasir untuk layanan dan QR merusak alur lama. Mitigasi: uji ulang transaksi tunai, kasbon, dan pembatalan setelah Prompt 13 dan 15
+
 ## 15. Asumsi dan Pertanyaan Terbuka
 
-**Asumsi:** pembayaran hanya tunai atau kasbon (tanpa pembayaran digital); satu akun dipakai bersama; tidak ada struk dan barcode di versi 1.0; data awal dimasukkan lewat form atau impor CSV.
+**Asumsi:** pembayaran lewat tunai, QRIS, transfer, atau kasbon (QRIS dan transfer hanya dicatat, tanpa integrasi pembayaran); satu akun dipakai bersama; tidak ada struk dan barcode di versi 1.0; data awal dimasukkan lewat form atau impor CSV.
 
 **Perlu diputuskan pemilik:**
 
@@ -356,7 +436,7 @@ Jalankan berurutan, satu tahap per sesi. Setelah tiap tahap: tes di browser, per
 ```
 Kamu senior full-stack developer. Kita membangun aplikasi web manajemen warung kelontong untuk satu pemilik toko kecil di Indonesia. Acuanmu adalah PRD yang akan kutempelkan.
 
-KONTEKS: kurang dari 100 produk, 1 akun bersama (pemilik dan adik), dipakai di HP dan laptop (mobile-first), UI Bahasa Indonesia, mata uang Rupiah (Rp 12.500), zona waktu Asia/Jakarta. Online-only. Tanpa struk, barcode, pembayaran digital.
+KONTEKS: kurang dari 100 produk, 1 akun bersama (pemilik dan adik), dipakai di HP dan laptop (mobile-first), UI Bahasa Indonesia, mata uang Rupiah (Rp 12.500), zona waktu Asia/Jakarta. Online-only. Tanpa struk dan barcode; QRIS dan transfer hanya dicatat, tanpa integrasi pembayaran digital.
 
 STACK (wajib): React + Vite + TypeScript + Tailwind CSS, React Router, TanStack Query, Supabase (PostgreSQL + Auth, RLS aktif), deploy ke Cloudflare Pages.
 
@@ -562,15 +642,86 @@ Acuan: PRD bagian Desain Antarmuka dan FR-7, serta desain di link yang kutempelk
 4. Beranda: kartu Omzet hari ini, Laba bersih, Transaksi, Kasbon belum dibayar; grafik omzet 7 hari; produk terlaris dengan foto kecil; transaksi terakhir; kartu Stok menipis dengan tombol ke Daftar Belanja. Laptop: kartu 4 kolom. HP: kartu 2 kolom tanpa tabel lebar.
 5. Grafik omzet dan laba (tombol pilih Omzet/Laba) memberi warna per batang terhadap rata-rata periode yang ditampilkan: di bawah 80% rata-rata = merah (Rendah), 80% sampai 110% = kuning (Sedang), di atas 110% = hijau (Tinggi). Tampilkan angka di atas setiap batang, legenda teks Rendah/Sedang/Tinggi, dan tandai hari ini dengan label tebal dan garis hitam. Simpan batas 80% dan 110% sebagai konstanta yang mudah diubah. Berlaku juga untuk grafik di halaman Laporan.
 6. Jangan hanya mengandalkan warna: angka dan legenda wajib ada. Kontras teks memadai dan tombol minimal 44 px.
-7. Kerjakan satu halaman dulu (Beranda), tunjukkan hasilnya, tunggu persetujuanku, baru halaman lain.
+7. Animasi yang halus, cepat, dan tidak menghalangi kerja. Pakai transisi CSS Tailwind untuk semua tombol dan kartu: tombol menyusut sekitar 0,97 saat ditekan (100 sampai 150 ms); perpindahan halaman memudar dan naik sekitar 6 px (150 sampai 200 ms); dialog dan menu muncul dengan memudar; item keranjang dan daftar belanja masuk dan keluar dengan halus memakai AutoAnimate; batang grafik tumbuh sekali saat halaman dibuka (sekitar 500 ms); notifikasi 'Transaksi tersimpan' dengan tanda centang tampil sekitar 2 detik lalu hilang. Batasan: tidak ada animasi di atas 300 ms di Kasir; tidak ada animasi pada hasil pencarian (harus tampil langsung); hindari efek memantul, berputar, atau bergetar; jangan menganimasikan banyak elemen sekaligus. Hormati pengaturan 'kurangi gerakan' perangkat (prefers-reduced-motion) dengan mematikan animasi, dan pastikan tetap lancar di HP kelas menengah. Jangan menambah pustaka animasi besar kecuali benar-benar perlu.
+8. Kerjakan satu halaman dulu (Beranda), tunjukkan hasilnya, tunggu persetujuanku, baru halaman lain.
 
 Tulis rencana dulu, tunggu persetujuanku.
 ```
 
-### Prompt 13: Penyempurnaan dan Deploy
+### Prompt 13: Layanan Digital (Pulsa, Token, DANA)
 
 ```
-TAHAP 13: Penyempurnaan dan deploy.
+TAHAP 13: Layanan Digital (pulsa, token listrik, DANA).
+
+Acuan: PRD bagian FR-16, Aturan Bisnis (aturan tambahan), dan Model Data. Ikuti palet, ikon, dan gaya dari Prompt 12. Tahap ini mengubah Kasir dan laporan, jadi kerjakan hati-hati dan jelaskan perubahan RPC.
+
+1. Migrasi SQL: tabel service_accounts (id, nama, saldo_minimum numeric(14,2), aktif), service_entries (id, account_id, tipe: isi_saldo/penjualan/koreksi, jumlah numeric(14,2) bertanda, sale_id nullable, catatan, waktu), service_sale_items (id, sale_id, account_id, jenis, nominal, harga_jual, modal, catatan). Tambah kolom sales.jenis (barang/layanan, bawaan barang). RLS aktif, tanpa hapus fisik. Seed tiga akun: Saldo Pulsa, Saldo Token Listrik, Saldo DANA.
+2. RPC top_up_service(account_id, jumlah, catatan) dan adjust_service_balance(account_id, saldo_sebenarnya, catatan).
+3. RPC create_service_sale(account_id, jenis, nominal, harga_jual, modal, catatan, metode_bayar, customer_id, uang_diterima): satu transaksi; membuat sales (jenis=layanan, total=harga_jual, total_laba=harga_jual-modal), service_sale_items, dan service_entries bernilai negatif sebesar modal. Jika saldo tidak cukup, kembalikan peringatan yang bisa dikonfirmasi. Dukung metode bayar yang sudah ada.
+4. Perluas cancel_sale: untuk penjualan layanan, kembalikan saldo (catat entri pembalik).
+5. Kasir: tombol 'Layanan' membuka form singkat (akun/jenis, nominal, harga jual, modal, catatan nomor tujuan opsional) dan menyimpannya sebagai transaksi layanan terpisah, bukan dicampur ke keranjang barang.
+6. Halaman Saldo Layanan di menu Lainnya: saldo tiap akun, tombol Isi Saldo dan Koreksi Saldo, riwayat entri, batas saldo minimum, dan peringatan saldo menipis di Beranda.
+7. Laporan: omzet barang TIDAK termasuk layanan. Tambahkan baris 'Layanan' (uang diterima, modal terpakai, laba layanan); laba layanan masuk laba kotor dan laba bersih.
+8. Tambahkan service_accounts, service_entries, dan service_sale_items ke Ekspor Data CSV.
+9. Pastikan transaksi barang, kasbon, dan pembatalannya tetap berjalan; jelaskan cara memverifikasi bahwa saldo = jumlah semua entri.
+
+Tulis rencana dulu, tunggu persetujuanku.
+```
+
+### Prompt 14: Arsip Produk dan Barang Tidak Laku
+
+```
+TAHAP 14: Arsip Produk dan Barang Tidak Laku.
+
+Acuan: PRD bagian FR-17. Ikuti gaya dari Prompt 12.
+
+1. Buat RPC archive_product(product_id, catat_kerugian boolean, tipe): menetapkan aktif=false; jika catat_kerugian benar dan stok lebih dari 0, catat sisa stok sebagai kerugian memakai logika record_loss, semuanya dalam satu transaksi.
+2. Halaman 'Barang tidak laku' (di menu Produk atau Lainnya): produk aktif yang tidak terjual selama periode pilihan (30, 60, 90 hari; bawaan 30) dan dibuat lebih lama dari periode itu. Tampilkan stok, tanggal terakhir terjual, dan nilai modal tertahan (stok x harga modal), urut dari yang terbesar.
+3. Tombol Arsipkan per produk; jika stok lebih dari 0, tampilkan pilihan: catat sisa stok sebagai kerugian (rusak/kedaluwarsa/hilang) atau biarkan. Wajib konfirmasi.
+4. Tab 'Arsip' di halaman Produk untuk melihat dan memulihkan produk.
+5. Produk arsip tidak muncul di Kasir, pencarian, saran Daftar Belanja, dan Cetak Daftar Harga, tetapi tetap tampil di riwayat dan laporan lama.
+6. Beri catatan di halaman bahwa barang musiman bisa terlihat tidak laku.
+
+Tulis rencana dulu, tunggu persetujuanku.
+```
+
+### Prompt 15: QR Bayar dan Metode Bayar Non-Tunai
+
+```
+TAHAP 15: QR Bayar dan Metode Bayar Non-Tunai.
+
+Acuan: PRD bagian FR-18. Ikuti gaya dari Prompt 12. Tahap ini mengubah Kasir.
+
+1. Migrasi SQL: tabel qr_codes (id, label, file_path, aktif, urutan). Perluas nilai sales.metode_bayar menjadi tunai, qris, transfer, kasbon. Buat bucket Storage PRIVAT bernama qr-bayar (terpisah dari product-photos): hanya authenticated yang boleh membaca dan menulis; tampilkan gambar lewat signed URL berumur pendek. Batasi berkas ke gambar.
+2. Kumpulkan kode unggah dan ambil QR di modul src/lib/api. Jangan memperkecil QR secara berlebihan agar tetap bisa dipindai (sisi terpanjang minimal 1000 px, format PNG atau WebP kualitas tinggi).
+3. Halaman QR Bayar di menu Lainnya: tambah (label + unggah dari galeri atau kamera), lihat, ganti, ubah urutan, hapus.
+4. Kasir: pilihan metode bayar Tunai, QRIS, Transfer, Kasbon. Untuk QRIS dan Transfer, tampilkan pemilih QR, lalu gambar QR besar dengan total belanja besar-besar di bawahnya, uang diterima otomatis sama dengan total, dan pengingat 'Cek notifikasi atau mutasi bank sebelum menyimpan'. Aplikasi TIDAK memverifikasi pembayaran.
+5. Laporan: tampilkan total penjualan per metode bayar; uang laci hanya dari tunai.
+6. Tambahkan qr_codes (tanpa gambar) ke Ekspor Data CSV, dan jelaskan cara mengunduh gambar QR sebagai cadangan.
+7. Pastikan transaksi tunai, kasbon, layanan, dan pembatalan tetap berjalan.
+
+Tulis rencana dulu, tunggu persetujuanku.
+```
+
+### Prompt 16: Cetak Daftar Harga
+
+```
+TAHAP 16: Cetak Daftar Harga.
+
+Acuan: PRD bagian FR-19. Ikuti gaya dari Prompt 12.
+
+1. Halaman Cetak Daftar Harga di menu Lainnya: pilih semua jenis atau sebagian, pratinjau tabel per jenis (nama, satuan, harga jual), tanggal cetak, hanya produk aktif. Harga modal TIDAK PERNAH ikut. Produk timbangan tertulis per kg.
+2. Gaya cetak (CSS print) untuk A4: hitam putih, huruf jelas, tabel muat rapi, judul 'Daftar Harga' dan nama warung, tanpa menu dan tombol saat dicetak.
+3. Tombol Cetak memakai fungsi cetak browser, yang juga bisa menyimpan sebagai PDF.
+4. Uji dengan puluhan produk agar pemisahan halaman rapi.
+
+Tulis rencana dulu, tunggu persetujuanku.
+```
+
+### Prompt 17: Penyempurnaan dan Deploy
+
+```
+TAHAP 17: Penyempurnaan dan deploy.
 
 1. Jadikan PWA (nama, ikon, warna tema) agar bisa dipasang ke layar HP.
 2. Cek semua halaman di layar HP kecil dan laptop; rapikan.
@@ -583,7 +734,7 @@ TAHAP 13: Penyempurnaan dan deploy.
 Tulis rencana dulu, tunggu persetujuanku.
 ```
 
-### Prompt 14 (Opsional): Mode Kasir dengan PIN
+### Prompt 18 (Opsional): Mode Kasir dengan PIN
 
 ```
 TAHAP OPSIONAL: Mode Kasir.
