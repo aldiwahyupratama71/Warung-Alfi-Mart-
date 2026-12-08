@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { useAutoAnimate } from '@formkit/auto-animate/react'
 import { useNavigate } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { formatStok } from '../lib/format'
@@ -27,6 +28,10 @@ export default function HalamanDaftarBelanja() {
 
   // Override jumlah saran per produk
   const [saranJumlah, setSaranJumlah] = useState<Record<string, string>>({})
+
+  // Animasi halus saat item masuk/keluar daftar (180 ms)
+  const [refBelum] = useAutoAnimate<HTMLDivElement>({ duration: 180 })
+  const [refSudah] = useAutoAnimate<HTMLDivElement>({ duration: 180 })
 
   const qProduk = useQuery({ queryKey: ['produk'], queryFn: ambilProduk })
   const qBelanja = useQuery({ queryKey: ['daftar-belanja'], queryFn: ambilDaftarBelanja })
@@ -340,7 +345,7 @@ export default function HalamanDaftarBelanja() {
                 Daftar belanja kosong.
               </p>
             ) : (
-              <div className="mt-3 divide-y divide-neutral-100">
+              <div ref={refBelum} className="mt-3 divide-y divide-neutral-100">
                 {belumDibeli.map((item) => (
                   <div key={item.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
                     <label className="flex flex-1 cursor-pointer items-start gap-3">
@@ -397,7 +402,7 @@ export default function HalamanDaftarBelanja() {
                   Hapus Semua yang Selesai
                 </button>
               </div>
-              <div className="mt-2 divide-y divide-neutral-200">
+              <div ref={refSudah} className="mt-2 divide-y divide-neutral-200">
                 {sudahDibeli.map((item) => (
                   <div key={item.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
                     <label className="flex cursor-pointer items-center gap-2.5">

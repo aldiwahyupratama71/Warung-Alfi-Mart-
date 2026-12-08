@@ -1,4 +1,6 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { useAutoAnimate } from '@formkit/auto-animate/react'
+import { CheckCircle2 } from 'lucide-react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { formatRupiah, formatStok } from '../lib/format'
 import { ambilProduk, type Produk } from '../lib/products'
@@ -17,6 +19,9 @@ export default function HalamanKasir() {
   const qc = useQueryClient()
   const [tab, setTab] = useState<'kasir' | 'riwayat'>('kasir')
 
+  // Animasi halus untuk item keranjang yang masuk/keluar (180 ms, tetap cepat)
+  const [refKeranjang] = useAutoAnimate<HTMLDivElement>({ duration: 180 })
+
   // State Kasir
   const [keranjang, setKeranjang] = useState<ItemKeranjang[]>([])
   const [metodeBayar, setMetodeBayar] = useState<'tunai' | 'kasbon'>('tunai')
@@ -30,6 +35,13 @@ export default function HalamanKasir() {
     metode: 'tunai' | 'kasbon'
     sisaHutang: number
   } | null>(null)
+
+  // Notifikasi "Transaksi tersimpan" hilang sendiri setelah 2 detik
+  useEffect(() => {
+    if (!suksesBayar) return
+    const timer = setTimeout(() => setSuksesBayar(null), 2000)
+    return () => clearTimeout(timer)
+  }, [suksesBayar])
 
   // Modal Tambah Pelanggan Cepat
   const [modalPelanggan, setModalPelanggan] = useState(false)
@@ -242,10 +254,12 @@ export default function HalamanKasir() {
               placeholder="Ketik nama barang untuk masuk keranjang..."
             />
 
-            {/* Notifikasi Sukses Bayar */}
+            {/* Notifikasi Sukses Bayar — hilang sendiri setelah 2 detik */}
             {suksesBayar && (
-              <div className="rounded-2xl border border-brand-200 bg-brand-50 p-4 text-brand-900">
-                <p className="font-bold">✅ Transaksi tersimpan!</p>
+              <div className="animasi-muncul flex gap-3 rounded-2xl border border-brand-200 bg-brand-50 p-4 text-brand-900">
+                <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-ok" aria-hidden="true" />
+                <div className="min-w-0">
+                <p className="font-bold">Transaksi tersimpan</p>
                 {suksesBayar.metode === 'tunai' ? (
                   <p className="mt-1 text-sm">
                     Total: <span className="font-semibold">{formatRupiah(suksesBayar.total)}</span> • Kembalian:{' '}
@@ -257,11 +271,12 @@ export default function HalamanKasir() {
                     <span className="text-lg font-bold text-amber-700">{formatRupiah(suksesBayar.sisaHutang)}</span>
                   </p>
                 )}
+                </div>
               </div>
             )}
 
             {/* Keranjang Belanja */}
-            <div className="rounded-2xl border border-neutral-200 bg-white p-4 shadow-xs">
+            <div ref={refKeranjang} className="rounded-2xl border border-neutral-200 bg-white p-4 shadow-xs">
               <div className="flex items-center justify-between border-b border-neutral-100 pb-3">
                 <h3 className="font-bold text-neutral-900">Keranjang ({keranjang.length} item)</h3>
                 {keranjang.length > 0 && (
@@ -617,7 +632,7 @@ export default function HalamanKasir() {
 
       {/* Modal Peringatan Stok Tidak Cukup */}
       {konfirmasiMinus && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+        <div className="animasi-latar fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
           <div className="w-full max-w-sm rounded-3xl bg-white p-5">
             <h3 className="text-lg font-bold text-red-700">Stok Tidak Cukup</h3>
             <p className="mt-2 text-sm text-neutral-700">{konfirmasiMinus}</p>
@@ -648,7 +663,7 @@ export default function HalamanKasir() {
 
       {/* Modal Tambah Pelanggan Cepat */}
       {modalPelanggan && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+        <div className="animasi-latar fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
           <div className="w-full max-w-sm rounded-3xl bg-white p-5">
             <h3 className="text-lg font-bold text-neutral-900">Pelanggan Baru</h3>
             <form
@@ -705,7 +720,7 @@ export default function HalamanKasir() {
 
       {/* Modal Konfirmasi Batalkan Penjualan */}
       {batalItem && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+        <div className="animasi-latar fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
           <div className="w-full max-w-sm rounded-3xl bg-white p-5">
             <h3 className="text-lg font-bold text-red-700">Batalkan Transaksi?</h3>
             <p className="mt-2 text-sm text-neutral-600">

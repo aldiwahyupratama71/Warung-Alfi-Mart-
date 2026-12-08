@@ -317,7 +317,7 @@ export default function HalamanStok() {
 
       {/* Modal Barang Masuk */}
       {masukBuka && pilihProdukMasuk && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-0 sm:items-center sm:p-4">
+        <div className="animasi-latar fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-0 sm:items-center sm:p-4">
           <div className="max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-t-3xl bg-white p-5 sm:rounded-3xl">
             <h3 className="text-lg font-bold text-neutral-900">Barang Masuk (Kulakan)</h3>
             <p className="mt-1 text-sm text-neutral-600">
@@ -405,7 +405,7 @@ export default function HalamanStok() {
 
       {/* Modal Koreksi Stok */}
       {koreksiBuka && pilihProdukKoreksi && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-0 sm:items-center sm:p-4">
+        <div className="animasi-latar fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-0 sm:items-center sm:p-4">
           <div className="max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-t-3xl bg-white p-5 sm:rounded-3xl">
             <h3 className="text-lg font-bold text-neutral-900">Koreksi Stok Fisik</h3>
             <p className="mt-1 text-sm text-neutral-600">

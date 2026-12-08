@@ -1,5 +1,5 @@
 import type { ComponentType } from 'react'
-import { NavLink, Outlet, useNavigate } from 'react-router-dom'
+import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import {
   BarChart3,
@@ -66,6 +66,7 @@ const menu: Menu[] = [
 export default function Layout() {
   const { sesi, keluar } = useAuth()
   const navigate = useNavigate()
+  const lokasi = useLocation()
   const qProduk = useQuery({ queryKey: ['produk'], queryFn: ambilProduk })
   const jumlahMenipis = (qProduk.data ?? []).filter((p) => p.aktif && p.stok <= p.stok_minimum).length
 
@@ -168,7 +169,10 @@ export default function Layout() {
 
         {/* Isi halaman. pb-24 memberi ruang untuk navigasi bawah di HP */}
         <main className="flex-1 px-4 py-5 pb-28 md:px-8 md:py-7 md:pb-8">
-          <Outlet />
+          {/* Kunci per alamat: animasi hanya jalan saat pindah halaman */}
+          <div key={lokasi.pathname} className="animasi-halaman">
+            <Outlet />
+          </div>
         </main>
       </div>
 

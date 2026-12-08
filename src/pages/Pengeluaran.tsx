@@ -229,7 +229,7 @@ export default function HalamanPengeluaran() {
 
       {/* Modal Tambah / Ubah */}
       {modalBuka && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-0 sm:items-center sm:p-4">
+        <div className="animasi-latar fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-0 sm:items-center sm:p-4">
           <div className="max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-t-3xl bg-white p-5 sm:rounded-3xl">
             <h3 className="text-lg font-bold text-neutral-900">
               {editId ? 'Ubah Pengeluaran' : 'Tambah Pengeluaran'}
@@ -322,7 +322,7 @@ export default function HalamanPengeluaran() {
 
       {/* Modal Konfirmasi Batalkan */}
       {batalItem && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+        <div className="animasi-latar fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
           <div className="w-full max-w-sm rounded-3xl bg-white p-5">
             <h3 className="text-lg font-bold text-red-700">Batalkan Pengeluaran?</h3>
             <p className="mt-2 text-sm text-neutral-600">

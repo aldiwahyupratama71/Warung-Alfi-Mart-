@@ -275,7 +275,7 @@ export default function HalamanBarangRusak() {
 
       {/* Modal Konfirmasi Stok Minus */}
       {konfirmasiMinus && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+        <div className="animasi-latar fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
           <div className="w-full max-w-sm rounded-3xl bg-white p-5">
             <h3 className="text-lg font-bold text-red-700">Stok Tidak Cukup</h3>
             <p className="mt-2 text-sm text-neutral-700">{konfirmasiMinus}</p>

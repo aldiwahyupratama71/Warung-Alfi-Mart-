@@ -226,7 +226,7 @@ export default function HalamanKasbon() {
 
       {/* Modal Tambah Pelanggan */}
       {tambahBuka && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+        <div className="animasi-latar fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
           <div className="w-full max-w-md rounded-3xl bg-white p-5">
             <h3 className="text-lg font-bold text-neutral-900">Tambah Pelanggan Baru</h3>
             <form
@@ -293,7 +293,7 @@ export default function HalamanKasbon() {
 
       {/* Modal Catat Pembayaran */}
       {pelangganBayar && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+        <div className="animasi-latar fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
           <div className="w-full max-w-md rounded-3xl bg-white p-5">
             <h3 className="text-lg font-bold text-neutral-900">Catat Pembayaran Kasbon</h3>
             <p className="mt-1 text-sm text-neutral-600">
@@ -355,7 +355,7 @@ export default function HalamanKasbon() {
 
       {/* Modal Detail Riwayat */}
       {pelangganDetail && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+        <div className="animasi-latar fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
           <div className="flex max-h-[85vh] w-full max-w-lg flex-col rounded-3xl bg-white p-5">
             <div className="flex items-start justify-between">
               <div>

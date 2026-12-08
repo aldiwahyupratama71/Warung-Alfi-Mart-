@@ -110,7 +110,7 @@ export default function GrafikBatang({ data, tautanLaporan = false }: Props) {
               <div
                 role="img"
                 aria-label={`${d.label}: ${formatRupiah(n)} (${LABEL_TINGKAT[tingkat]})`}
-                className="relative z-10 w-full rounded-t-[3px]"
+                className="batang-tumbuh relative z-10 w-full rounded-t-[3px]"
                 style={{ height: `${tinggiBatang(n)}%`, background: WARNA_BATANG[tingkat] }}
               />
             </div>
