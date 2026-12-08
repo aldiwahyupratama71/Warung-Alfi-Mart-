@@ -4,6 +4,8 @@ import type { Expense } from './expenses'
 import type { LossMovement } from './loss'
 import type { ShoppingItem } from './shopping'
 import type { Customer, DebtEntry } from './debt'
+import type { ServiceAccount, ServiceEntry, ServiceSaleItem } from './services'
+import type { QrCode } from './api'
 
 export type RingkasanLaporan = {
   omzetHariIni: number
@@ -16,6 +18,20 @@ export type RingkasanLaporan = {
   totalLabaBersihPeriode: number
   totalTransaksiPeriode: number
   totalKasbonBelumDibayar: number
+  /** Omzet layanan (uang diterima) — TIDAK termasuk omzet barang */
+  totalOmzetLayananPeriode: number
+  /** Modal saldo yang terpakai untuk layanan */
+  totalModalLayananPeriode: number
+  /** Laba layanan (harga jual − modal), sudah masuk laba kotor/bersih */
+  totalLabaLayananPeriode: number
+  jumlahTransaksiLayananPeriode: number
+  /** Total penjualan (barang + layanan) per metode bayar */
+  totalTunaiPeriode: number
+  totalQrisPeriode: number
+  totalTransferPeriode: number
+  totalKasbonPeriode: number
+  /** Uang laci fisik hanya dari metode bayar tunai */
+  uangLaciTunaiPeriode: number
 }
 
 export type ProdukTerlaris = {
@@ -39,8 +55,13 @@ export async function ambilRingkasanLaporan(
   pelanggan: Customer[]
   entriHutang: DebtEntry[]
   terlaris: ProdukTerlaris[]
+  akunLayanan: ServiceAccount[]
+  entriLayanan: ServiceEntry[]
+  itemLayanan: ServiceSaleItem[]
+  qrCodes: QrCode[]
 }> {
-  const [resSales, resExpenses, resLoss, resShopping, resCustomers, resDebt] = await Promise.all([
+  const [resSales, resExpenses, resLoss, resShopping, resCustomers, resDebt, resAkunLayanan, resEntriLayanan, resItemLayanan, resQrCodes] =
+    await Promise.all([
     getSupabase()
       .from('sales')
       .select('*, sale_items(*, products(nama, satuan))')
@@ -74,6 +95,21 @@ export async function ambilRingkasanLaporan(
       .from('debt_entries')
       .select('*')
       .order('waktu', { ascending: false }),
+    getSupabase()
+      .from('service_balances')
+      .select('*')
+      .order('nama', { ascending: true }),
+    getSupabase()
+      .from('service_entries')
+      .select('*')
+      .order('waktu', { ascending: false }),
+    getSupabase()
+      .from('service_sale_items')
+      .select('*'),
+    getSupabase()
+      .from('qr_codes')
+      .select('id, label, file_path, aktif, urutan, dibuat_pada')
+      .order('urutan', { ascending: true }),
   ])
 
   if (resSales.error) throw new Error(resSales.error.message)
@@ -86,6 +122,14 @@ export async function ambilRingkasanLaporan(
   const belanja = (resShopping.data ?? []) as ShoppingItem[]
   const pelanggan = (resCustomers.data ?? []) as Customer[]
   const entriHutang = (resDebt.data ?? []) as DebtEntry[]
+  const akunLayanan = (resAkunLayanan.data ?? []).map((a) => ({
+    ...a,
+    saldo: Number(a.saldo ?? 0),
+    saldo_minimum: Number(a.saldo_minimum ?? 0),
+  })) as ServiceAccount[]
+  const entriLayanan = (resEntriLayanan.data ?? []) as ServiceEntry[]
+  const itemLayanan = (resItemLayanan.data ?? []) as ServiceSaleItem[]
+  const qrCodes = (resQrCodes.data ?? []) as QrCode[]
 
   const hariIniStr = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Jakarta' })
 
@@ -95,16 +139,42 @@ export async function ambilRingkasanLaporan(
 
   let totalOmzetPeriode = 0
   let totalLabaKotorPeriode = 0
+  let totalOmzetLayananPeriode = 0
+  let totalModalLayananPeriode = 0
+  let totalLabaLayananPeriode = 0
+  let jumlahTransaksiLayananPeriode = 0
+
+  let totalTunaiPeriode = 0
+  let totalQrisPeriode = 0
+  let totalTransferPeriode = 0
+  let totalKasbonPeriode = 0
 
   const petaProduk: Record<string, { nama: string; satuan: string; total_terjual: number; total_omzet: number }> = {}
 
   for (const s of penjualan) {
     const tglS = new Date(s.waktu).toLocaleDateString('sv-SE', { timeZone: 'Asia/Jakarta' })
-    totalOmzetPeriode += s.total
+    const layanan = s.jenis === 'layanan'
+
+    // Omzet barang tidak termasuk layanan; laba kotor mencakup keduanya
+    if (!layanan) totalOmzetPeriode += s.total
     totalLabaKotorPeriode += s.total_laba
 
+    // Total penjualan per metode bayar (uang laci hanya dari tunai)
+    const metode = s.metode_bayar ?? 'tunai'
+    if (metode === 'tunai') totalTunaiPeriode += s.total
+    else if (metode === 'qris') totalQrisPeriode += s.total
+    else if (metode === 'transfer') totalTransferPeriode += s.total
+    else if (metode === 'kasbon') totalKasbonPeriode += s.total
+
+    if (layanan) {
+      totalOmzetLayananPeriode += s.total
+      totalLabaLayananPeriode += s.total_laba
+      totalModalLayananPeriode += s.total - s.total_laba
+      jumlahTransaksiLayananPeriode += 1
+    }
+
     if (tglS === hariIniStr) {
-      omzetHariIni += s.total
+      if (!layanan) omzetHariIni += s.total
       labaKotorHariIni += s.total_laba
       transaksiHariIni += 1
     }
@@ -160,6 +230,15 @@ export async function ambilRingkasanLaporan(
       totalLabaBersihPeriode,
       totalTransaksiPeriode: penjualan.length,
       totalKasbonBelumDibayar,
+      totalOmzetLayananPeriode,
+      totalModalLayananPeriode,
+      totalLabaLayananPeriode,
+      jumlahTransaksiLayananPeriode,
+      totalTunaiPeriode,
+      totalQrisPeriode,
+      totalTransferPeriode,
+      totalKasbonPeriode,
+      uangLaciTunaiPeriode: totalTunaiPeriode,
     },
     penjualan,
     pengeluaran,
@@ -168,6 +247,10 @@ export async function ambilRingkasanLaporan(
     pelanggan,
     entriHutang,
     terlaris,
+    akunLayanan,
+    entriLayanan,
+    itemLayanan,
+    qrCodes,
   }
 }
 
@@ -179,16 +262,20 @@ export function unduhCsvLaporan(
   belanja: ShoppingItem[],
   pelanggan: Customer[],
   entriHutang: DebtEntry[],
+  akunLayanan: ServiceAccount[],
+  entriLayanan: ServiceEntry[],
+  itemLayanan: ServiceSaleItem[],
+  qrCodes: QrCode[],
   tglMulai: string,
   tglSelesai: string,
 ) {
   const baris: string[] = []
   baris.push('=== DATA PENJUALAN ===')
-  baris.push('ID Transaksi,Waktu,Status,Total Belanja (Rp),Laba Kotor (Rp),Uang Diterima (Rp),Kembalian (Rp)')
+  baris.push('ID Transaksi,Waktu,Jenis,Metode Bayar,Status,Total Belanja (Rp),Laba Kotor (Rp),Uang Diterima (Rp),Kembalian (Rp)')
 
   for (const s of penjualan) {
     baris.push(
-      `"${s.id}","${s.waktu}","${s.status}",${s.total},${s.total_laba},${s.uang_diterima},${s.kembalian}`,
+      `"${s.id}","${s.waktu}","${s.jenis ?? 'barang'}","${s.metode_bayar ?? 'tunai'}","${s.status}",${s.total},${s.total_laba},${s.uang_diterima},${s.kembalian}`,
     )
   }
 
@@ -237,6 +324,42 @@ export function unduhCsvLaporan(
   for (const d of entriHutang) {
     const catatan = (d.catatan || '').replace(/"/g, '""')
     baris.push(`"${d.id}","${d.customer_id}","${d.tipe}",${d.jumlah},"${d.sale_id ?? ''}","${catatan}","${d.waktu}"`)
+  }
+
+  baris.push('')
+  baris.push('=== SALDO LAYANAN ===')
+  baris.push('ID Akun,Nama Akun,Saldo (Rp),Batas Minimum (Rp),Aktif')
+  for (const a of akunLayanan) {
+    const nama = a.nama.replace(/"/g, '""')
+    baris.push(`"${a.account_id}","${nama}",${a.saldo},${a.saldo_minimum},${a.aktif}`)
+  }
+
+  baris.push('')
+  baris.push('=== ENTRI SALDO LAYANAN ===')
+  baris.push('ID,ID Akun,Nama Akun,Tipe,Jumlah Bertanda (Rp),Sale ID,Catatan,Waktu')
+  const namaAkunCsv = new Map(akunLayanan.map((a) => [a.account_id, a.nama]))
+  for (const e of entriLayanan) {
+    const nama = (namaAkunCsv.get(e.account_id) ?? '').replace(/"/g, '""')
+    const catatan = (e.catatan || '').replace(/"/g, '""')
+    baris.push(`"${e.id}","${e.account_id}","${nama}","${e.tipe}",${e.jumlah},"${e.sale_id ?? ''}","${catatan}","${e.waktu}"`)
+  }
+
+  baris.push('')
+  baris.push('=== PENJUALAN LAYANAN ===')
+  baris.push('ID,Sale ID,ID Akun,Jenis,Nominal (Rp),Harga Jual (Rp),Modal (Rp),Laba (Rp),Catatan')
+  for (const it of itemLayanan) {
+    const jenis = it.jenis.replace(/"/g, '""')
+    const catatan = (it.catatan || '').replace(/"/g, '""')
+    const laba = Number(it.harga_jual) - Number(it.modal)
+    baris.push(`"${it.id}","${it.sale_id}","${it.account_id}","${jenis}",${it.nominal},${it.harga_jual},${it.modal},${laba},"${catatan}"`)
+  }
+
+  baris.push('')
+  baris.push('=== QR BAYAR (TANPA GAMBAR) ===')
+  baris.push('ID,Label,File Path,Aktif,Urutan,Dibuat Pada')
+  for (const q of qrCodes) {
+    const label = q.label.replace(/"/g, '""')
+    baris.push(`"${q.id}","${label}","${q.file_path}",${q.aktif},${q.urutan},"${q.dibuat_pada}"`)
   }
 
   const blob = new Blob([baris.join('\n')], { type: 'text/csv;charset=utf-8;' })

@@ -156,3 +156,60 @@ export async function setAktifProduk(id: string, aktif: boolean): Promise<void> 
   const { error } = await getSupabase().from('products').update({ aktif }).eq('id', id)
   if (error) throw new Error(`Gagal mengubah status produk: ${error.message}`)
 }
+
+export type TipeKerugian = 'rusak' | 'hilang' | 'kedaluwarsa'
+
+export type BarangTidakLaku = {
+  id: string
+  nama: string
+  kategori: string | null
+  satuan: string
+  stok: number
+  harga_modal: number
+  harga_jual: number
+  nilai_modal: number
+  dibuat_pada: string
+  terakhir_terjual: string | null
+}
+
+/** Arsipkan produk via RPC archive_product (opsional catat sisa stok sebagai kerugian) */
+export async function arsipkanProduk(
+  productId: string,
+  catatKerugian: boolean,
+  tipe: TipeKerugian = 'rusak',
+): Promise<void> {
+  const { error } = await getSupabase().rpc('archive_product', {
+    p_product_id: productId,
+    p_catat_kerugian: catatKerugian,
+    p_tipe: tipe,
+  })
+  if (error) throw new Error(error.message)
+}
+
+/** Pulihkan produk dari arsip via RPC restore_product */
+export async function pulihkanProduk(productId: string): Promise<void> {
+  const { error } = await getSupabase().rpc('restore_product', {
+    p_product_id: productId,
+  })
+  if (error) throw new Error(error.message)
+}
+
+/** Ambil daftar produk aktif yang tidak terjual selama periode hari (30/60/90) */
+export async function ambilBarangTidakLaku(hari: 30 | 60 | 90): Promise<BarangTidakLaku[]> {
+  const { data, error } = await getSupabase().rpc('slow_moving_products', {
+    p_hari: hari,
+  })
+  if (error) throw new Error(error.message)
+  return (data ?? []).map((r: Record<string, unknown>) => ({
+    id: String(r.id),
+    nama: String(r.nama),
+    kategori: r.kategori ? String(r.kategori) : null,
+    satuan: String(r.satuan),
+    stok: Number(r.stok),
+    harga_modal: Number(r.harga_modal),
+    harga_jual: Number(r.harga_jual),
+    nilai_modal: Number(r.nilai_modal),
+    dibuat_pada: String(r.dibuat_pada),
+    terakhir_terjual: r.terakhir_terjual ? String(r.terakhir_terjual) : null,
+  }))
+}

@@ -1,10 +1,12 @@
 import { useMemo, useState, type FormEvent } from 'react'
+import { Link } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Archive, RotateCcw } from 'lucide-react'
 import { formatRupiah, formatStok } from '../lib/format'
 import {
   ambilKategori,
   ambilProduk,
-  setAktifProduk,
+  pulihkanProduk,
   tambahProduk,
   ubahProduk,
   type Produk,
@@ -13,11 +15,14 @@ import { imporProdukCsv, unduhTemplateCsv, type BarisCsv } from '../lib/csv'
 import { kompresGambar, simpanFotoProduk, hapusFotoProduk, urlFoto } from '../lib/api'
 import ProductSearch from '../components/ProductSearch'
 import FotoProduk from '../components/FotoProduk'
+import ArsipProdukModal from '../components/ArsipProdukModal'
 
 export default function HalamanProduk() {
   const qc = useQueryClient()
+  const [tab, setTab] = useState<'aktif' | 'arsip'>('aktif')
   const [filterKategori, setFilterKategori] = useState<string>('semua')
-  const [tampilNonaktif, setTampilNonaktif] = useState(false)
+  const [targetArsip, setTargetArsip] = useState<Produk | null>(null)
+  const [pesanSukses, setPesanSukses] = useState<string | null>(null)
 
   // Modal Tambah / Ubah
   const [formBuka, setFormBuka] = useState(false)
@@ -54,14 +59,17 @@ export default function HalamanProduk() {
   const produkList = qProduk.data ?? []
   const kategoriList = qKategori.data ?? []
 
+  const produkAktif = useMemo(() => produkList.filter((p) => p.aktif), [produkList])
+  const produkArsip = useMemo(() => produkList.filter((p) => !p.aktif), [produkList])
+
   const produkTampil = useMemo(() => {
-    return produkList.filter((p) => {
-      if (!tampilNonaktif && !p.aktif) return false
+    const sumber = tab === 'aktif' ? produkAktif : produkArsip
+    return sumber.filter((p) => {
       if (filterKategori === 'semua') return true
       if (filterKategori === 'tanpa') return !p.category_id
       return p.category_id === filterKategori
     })
-  }, [produkList, filterKategori, tampilNonaktif])
+  }, [tab, produkAktif, produkArsip, filterKategori])
 
   function bukaTambah() {
     setEditItem(null)
@@ -186,9 +194,13 @@ export default function HalamanProduk() {
     },
   })
 
-  const mutStatus = useMutation({
-    mutationFn: ({ id, aktif }: { id: string; aktif: boolean }) => setAktifProduk(id, aktif),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['produk'] }),
+  const mutPulihkan = useMutation({
+    mutationFn: (id: string) => pulihkanProduk(id),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['produk'] })
+      qc.invalidateQueries({ queryKey: ['barang-tidak-laku'] })
+      setPesanSukses('Produk berhasil dipulihkan ke daftar aktif.')
+    },
   })
 
   async function tanganiUploadCsv(file: File | undefined) {
@@ -220,7 +232,13 @@ export default function HalamanProduk() {
       {/* Header + Tombol Aksi */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-xl font-bold text-neutral-900">Produk</h2>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
+          <Link
+            to="/barang-tidak-laku"
+            className="min-h-11 inline-flex items-center rounded-xl border border-neutral-300 bg-white px-4 text-sm font-medium text-neutral-700 hover:bg-neutral-50"
+          >
+            Barang Tidak Laku
+          </Link>
           <button
             type="button"
             onClick={() => {
@@ -242,14 +260,43 @@ export default function HalamanProduk() {
         </div>
       </div>
 
-      {/* Pencarian Cepat */}
+      {pesanSukses && (
+        <div className="animasi-muncul rounded-2xl border border-ok/30 bg-green-50 p-3 text-sm font-medium text-ok">
+          {pesanSukses}
+        </div>
+      )}
+
+      {/* Tab Aktif / Arsip */}
+      <div className="flex gap-2 rounded-2xl border border-line bg-white p-1 w-fit">
+        <button
+          type="button"
+          onClick={() => setTab('aktif')}
+          className={`min-h-10 rounded-xl px-4 text-sm font-semibold ${
+            tab === 'aktif' ? 'bg-sky text-ink' : 'text-muted hover:text-ink'
+          }`}
+        >
+          Aktif ({produkAktif.length})
+        </button>
+        <button
+          type="button"
+          onClick={() => setTab('arsip')}
+          className={`min-h-10 inline-flex items-center gap-1.5 rounded-xl px-4 text-sm font-semibold ${
+            tab === 'arsip' ? 'bg-sky text-ink' : 'text-muted hover:text-ink'
+          }`}
+        >
+          <Archive className="h-4 w-4" aria-hidden="true" />
+          <span>Arsip ({produkArsip.length})</span>
+        </button>
+      </div>
+
+      {/* Pencarian Cepat (hanya produk aktif) */}
       <ProductSearch
-        produkList={produkList}
+        produkList={produkAktif}
         onPilih={(p) => bukaUbah(p)}
         placeholder="Cari cepat nama atau jenis barang..."
       />
 
-      {/* Filter Jenis + Toggle Nonaktif */}
+      {/* Filter Jenis */}
       <div className="flex flex-wrap items-center gap-2">
         <button
           type="button"
@@ -260,7 +307,7 @@ export default function HalamanProduk() {
               : 'border border-neutral-300 bg-white text-neutral-700'
           }`}
         >
-          Semua ({produkList.filter((p) => tampilNonaktif || p.aktif).length})
+          Semua ({(tab === 'aktif' ? produkAktif : produkArsip).length})
         </button>
         {kategoriList.map((k) => (
           <button
@@ -276,16 +323,6 @@ export default function HalamanProduk() {
             {k.nama}
           </button>
         ))}
-
-        <label className="ml-auto flex cursor-pointer items-center gap-2 text-xs text-neutral-600">
-          <input
-            type="checkbox"
-            checked={tampilNonaktif}
-            onChange={(e) => setTampilNonaktif(e.target.checked)}
-            className="h-4 w-4 rounded accent-brand-600"
-          />
-          Tampilkan yang nonaktif
-        </label>
       </div>
 
       {/* Status Loading / Error */}
@@ -343,25 +380,38 @@ export default function HalamanProduk() {
                     </div>
 
                     <div className="mt-4 flex gap-2 border-t border-neutral-100 pt-3">
-                      <button
-                        type="button"
-                        onClick={() => bukaUbah(p)}
-                        className="min-h-11 flex-1 rounded-xl border border-neutral-300 text-sm font-medium text-neutral-700 hover:bg-neutral-50"
-                      >
-                        Ubah
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => mutStatus.mutate({ id: p.id, aktif: !p.aktif })}
-                        disabled={mutStatus.isPending}
-                        className={`min-h-11 flex-1 rounded-xl border text-sm font-medium ${
-                          p.aktif
-                            ? 'border-red-200 text-red-600 hover:bg-red-50'
-                            : 'border-brand-200 text-brand-700 hover:bg-brand-50'
-                        }`}
-                      >
-                        {p.aktif ? 'Nonaktifkan' : 'Aktifkan'}
-                      </button>
+                      {p.aktif ? (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => bukaUbah(p)}
+                            className="min-h-11 flex-1 rounded-xl border border-neutral-300 text-sm font-medium text-neutral-700 hover:bg-neutral-50"
+                          >
+                            Ubah
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setPesanSukses(null)
+                              setTargetArsip(p)
+                            }}
+                            className="min-h-11 flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl border border-red-200 text-sm font-medium text-red-600 hover:bg-red-50"
+                          >
+                            <Archive className="h-4 w-4" aria-hidden="true" />
+                            <span>Arsipkan</span>
+                          </button>
+                        </>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => mutPulihkan.mutate(p.id)}
+                          disabled={mutPulihkan.isPending}
+                          className="min-h-11 flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl border border-brand-200 text-sm font-medium text-brand-700 hover:bg-brand-50"
+                        >
+                          <RotateCcw className="h-4 w-4" aria-hidden="true" />
+                          <span>{mutPulihkan.isPending ? 'Memulihkan…' : 'Pulihkan'}</span>
+                        </button>
+                      )}
                     </div>
                   </div>
                 )
@@ -671,6 +721,14 @@ export default function HalamanProduk() {
             </div>
           </div>
         </div>
+      )}
+
+      {targetArsip && (
+        <ArsipProdukModal
+          produk={targetArsip}
+          onTutup={() => setTargetArsip(null)}
+          onSukses={(pesan) => setPesanSukses(pesan)}
+        />
       )}
     </div>
   )

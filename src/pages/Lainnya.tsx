@@ -3,8 +3,11 @@ import {
   BarChart3,
   ChevronRight,
   ClipboardList,
+  Coins,
   HandCoins,
   PackageX,
+  Printer,
+  QrCode,
   Wallet,
 } from 'lucide-react'
 
@@ -39,6 +42,30 @@ const daftar = [
     label: 'Kasbon Pelanggan',
     ket: 'Saldo hutang pelanggan dan pembayaran.',
     ikon: HandCoins,
+  },
+  {
+    ke: '/saldo-layanan',
+    label: 'Saldo Layanan',
+    ket: 'Saldo pulsa, token listrik, dan DANA.',
+    ikon: Coins,
+  },
+  {
+    ke: '/barang-tidak-laku',
+    label: 'Barang Tidak Laku',
+    ket: 'Produk mandek 30/60/90 hari dan arsipkan.',
+    ikon: PackageX,
+  },
+  {
+    ke: '/qr-bayar',
+    label: 'QR Bayar',
+    ket: 'Kelola gambar QRIS dan QR transfer bank.',
+    ikon: QrCode,
+  },
+  {
+    ke: '/cetak-harga',
+    label: 'Cetak Daftar Harga',
+    ket: 'Cetak daftar harga jual produk (siap cetak / PDF).',
+    ikon: Printer,
   },
 ]
 

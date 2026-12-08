@@ -28,7 +28,9 @@ export type Sale = {
   uang_diterima: number
   kembalian: number
   status: 'selesai' | 'batal'
-  metode_bayar?: 'tunai' | 'kasbon'
+  metode_bayar?: 'tunai' | 'qris' | 'transfer' | 'kasbon'
+  /** Barang (keranjang) atau layanan (pulsa/token/DANA) */
+  jenis?: 'barang' | 'layanan'
   customer_id?: string | null
   customers?: { nama: string } | null
   dibuat_pada: string
@@ -39,7 +41,7 @@ export type Sale = {
 export async function simpanPenjualan(
   items: { product_id: string; jumlah: number; izinkan_stok_minus: boolean }[],
   uang_diterima: number,
-  metode_bayar: 'tunai' | 'kasbon' = 'tunai',
+  metode_bayar: 'tunai' | 'qris' | 'transfer' | 'kasbon' = 'tunai',
   customer_id: string | null = null,
 ): Promise<string> {
   const { data, error } = await getSupabase().rpc('create_sale', {

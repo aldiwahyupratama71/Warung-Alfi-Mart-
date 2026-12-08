@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useAutoAnimate } from '@formkit/auto-animate/react'
-import { CheckCircle2 } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, QrCode as QrIcon, Smartphone } from 'lucide-react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Link } from 'react-router-dom'
 import { formatRupiah, formatStok } from '../lib/format'
 import { ambilProduk, type Produk } from '../lib/products'
 import {
@@ -12,8 +13,12 @@ import {
   type Sale,
 } from '../lib/sales'
 import { ambilPelanggan, tambahPelanggan, type Customer } from '../lib/debt'
+import { ambilAkunLayanan } from '../lib/services'
+import { ambilDaftarQr } from '../lib/api'
 import ProductSearch from '../components/ProductSearch'
 import FotoProduk from '../components/FotoProduk'
+import LayananForm from '../components/LayananForm'
+import QrGambar from '../components/QrGambar'
 
 export default function HalamanKasir() {
   const qc = useQueryClient()
@@ -24,7 +29,8 @@ export default function HalamanKasir() {
 
   // State Kasir
   const [keranjang, setKeranjang] = useState<ItemKeranjang[]>([])
-  const [metodeBayar, setMetodeBayar] = useState<'tunai' | 'kasbon'>('tunai')
+  const [metodeBayar, setMetodeBayar] = useState<'tunai' | 'qris' | 'transfer' | 'kasbon'>('tunai')
+  const [qrTerpilihId, setQrTerpilihId] = useState<string>('')
   const [customerId, setCustomerId] = useState<string>('')
   const [cariPelanggan, setCariPelanggan] = useState('')
   const [uangDiterima, setUangDiterima] = useState('')
@@ -32,7 +38,7 @@ export default function HalamanKasir() {
   const [suksesBayar, setSuksesBayar] = useState<{
     total: number
     kembalian: number
-    metode: 'tunai' | 'kasbon'
+    metode: 'tunai' | 'qris' | 'transfer' | 'kasbon'
     sisaHutang: number
   } | null>(null)
 
@@ -52,6 +58,16 @@ export default function HalamanKasir() {
   // Modal Konfirmasi Stok Minus
   const [konfirmasiMinus, setKonfirmasiMinus] = useState<string | null>(null)
 
+  // Transaksi layanan (terpisah dari keranjang barang)
+  const [modalLayanan, setModalLayanan] = useState(false)
+  const [suksesLayanan, setSuksesLayanan] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (!suksesLayanan) return
+    const timer = setTimeout(() => setSuksesLayanan(null), 2000)
+    return () => clearTimeout(timer)
+  }, [suksesLayanan])
+
   // State Riwayat
   const [bukaDetailId, setBukaDetailId] = useState<string | null>(null)
   const [batalItem, setBatalItem] = useState<Sale | null>(null)
@@ -60,10 +76,19 @@ export default function HalamanKasir() {
   const qProduk = useQuery({ queryKey: ['produk'], queryFn: ambilProduk })
   const qRiwayat = useQuery({ queryKey: ['riwayat-penjualan'], queryFn: ambilRiwayatPenjualan })
   const qPelanggan = useQuery({ queryKey: ['pelanggan'], queryFn: () => ambilPelanggan(true) })
+  const qAkunLayanan = useQuery({ queryKey: ['layanan-akun'], queryFn: ambilAkunLayanan })
+  const qQr = useQuery({ queryKey: ['qr-codes-aktif'], queryFn: () => ambilDaftarQr(true) })
 
   const produkList = qProduk.data ?? []
   const riwayatList = qRiwayat.data ?? []
   const pelangganList = qPelanggan.data ?? []
+  const qrList = qQr.data ?? []
+
+  // Pilih otomatis QR pertama jika belum memilih
+  const qrAktif = useMemo(() => {
+    if (qrList.length === 0) return null
+    return qrList.find((q) => q.id === qrTerpilihId) ?? qrList[0]
+  }, [qrList, qrTerpilihId])
 
   const pelangganTersaring = useMemo(() => {
     const q = cariPelanggan.trim().toLowerCase()
@@ -78,7 +103,8 @@ export default function HalamanKasir() {
     return keranjang.reduce((sum, item) => sum + Math.round(item.harga_jual * item.jumlah), 0)
   }, [keranjang])
 
-  const uangAngka = parseFloat(uangDiterima || '0') || 0
+  const adalahNonTunai = metodeBayar === 'qris' || metodeBayar === 'transfer'
+  const uangAngka = adalahNonTunai ? totalBelanja : parseFloat(uangDiterima || '0') || 0
   const kembalian = Math.max(0, Math.round(uangAngka - totalBelanja))
   const sisaHutang = metodeBayar === 'kasbon' ? Math.max(0, Math.round(totalBelanja - uangAngka)) : 0
   const uangKurang = metodeBayar === 'tunai' && totalBelanja > 0 && uangAngka < totalBelanja
@@ -248,8 +274,18 @@ export default function HalamanKasir() {
         <div className="space-y-4 lg:grid lg:grid-cols-12 lg:gap-6 lg:space-y-0">
           {/* Kolom Kiri (HP: atas) = Pencarian & Keranjang */}
           <div className="space-y-4 lg:col-span-7">
+            {/* Transaksi layanan: terpisah dari keranjang barang */}
+            <button
+              type="button"
+              onClick={() => setModalLayanan(true)}
+              className="btn-utama w-full"
+            >
+              <Smartphone size={18} strokeWidth={2} aria-hidden="true" />
+              Layanan — Pulsa / Token Listrik / DANA
+            </button>
+
             <ProductSearch
-              produkList={produkList}
+              produkList={produkList.filter((p) => p.aktif)}
               onPilih={tambahKeKeranjang}
               placeholder="Ketik nama barang untuk masuk keranjang..."
             />
@@ -265,12 +301,30 @@ export default function HalamanKasir() {
                     Total: <span className="font-semibold">{formatRupiah(suksesBayar.total)}</span> • Kembalian:{' '}
                     <span className="text-lg font-bold text-brand-700">{formatRupiah(suksesBayar.kembalian)}</span>
                   </p>
+                ) : suksesBayar.metode === 'qris' || suksesBayar.metode === 'transfer' ? (
+                  <p className="mt-1 text-sm">
+                    Total: <span className="font-semibold">{formatRupiah(suksesBayar.total)}</span> • Metode:{' '}
+                    <span className="font-bold text-sky-text">
+                      {suksesBayar.metode === 'qris' ? 'QRIS' : 'Transfer Bank'}
+                    </span>
+                  </p>
                 ) : (
                   <p className="mt-1 text-sm">
                     Total: <span className="font-semibold">{formatRupiah(suksesBayar.total)}</span> • Masuk Kasbon:{' '}
                     <span className="text-lg font-bold text-amber-700">{formatRupiah(suksesBayar.sisaHutang)}</span>
                   </p>
                 )}
+                </div>
+              </div>
+            )}
+
+            {/* Notifikasi layanan tersimpan — hilang sendiri setelah 2 detik */}
+            {suksesLayanan && (
+              <div className="animasi-muncul flex gap-3 rounded-2xl border border-sky/40 bg-sky-soft p-4 text-ink">
+                <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-ok" aria-hidden="true" />
+                <div className="min-w-0">
+                  <p className="font-bold">{suksesLayanan}</p>
+                  <p className="mt-1 text-sm">Saldo akun sudah dikurangi modal layanan.</p>
                 </div>
               </div>
             )}
@@ -374,12 +428,12 @@ export default function HalamanKasir() {
               </div>
 
               <div className="mt-4 space-y-3">
-                {/* Pilihan Metode Bayar: Tunai / Kasbon */}
-                <div className="grid grid-cols-2 gap-2 rounded-xl bg-neutral-100 p-1">
+                {/* Pilihan Metode Bayar: Tunai / QRIS / Transfer / Kasbon */}
+                <div className="grid grid-cols-4 gap-1.5 rounded-xl bg-neutral-100 p-1">
                   <button
                     type="button"
                     onClick={() => setMetodeBayar('tunai')}
-                    className={`min-h-10 rounded-lg text-sm font-bold ${
+                    className={`min-h-10 rounded-lg text-xs sm:text-sm font-bold ${
                       metodeBayar === 'tunai' ? 'bg-white text-brand-700 shadow-xs' : 'text-neutral-600'
                     }`}
                   >
@@ -387,8 +441,26 @@ export default function HalamanKasir() {
                   </button>
                   <button
                     type="button"
+                    onClick={() => setMetodeBayar('qris')}
+                    className={`min-h-10 rounded-lg text-xs sm:text-sm font-bold ${
+                      metodeBayar === 'qris' ? 'bg-sky text-ink shadow-xs' : 'text-neutral-600'
+                    }`}
+                  >
+                    QRIS
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setMetodeBayar('transfer')}
+                    className={`min-h-10 rounded-lg text-xs sm:text-sm font-bold ${
+                      metodeBayar === 'transfer' ? 'bg-sky text-ink shadow-xs' : 'text-neutral-600'
+                    }`}
+                  >
+                    Transfer
+                  </button>
+                  <button
+                    type="button"
                     onClick={() => setMetodeBayar('kasbon')}
-                    className={`min-h-10 rounded-lg text-sm font-bold ${
+                    className={`min-h-10 rounded-lg text-xs sm:text-sm font-bold ${
                       metodeBayar === 'kasbon' ? 'bg-amber-500 text-white shadow-xs' : 'text-neutral-600'
                     }`}
                   >
@@ -434,64 +506,136 @@ export default function HalamanKasir() {
                   </div>
                 )}
 
-                <label className="block">
-                  <span className="text-sm font-medium text-neutral-700">
-                    {metodeBayar === 'kasbon' ? 'Uang Muka / Bayar Sebagian (Rp)' : 'Uang Diterima (Rp)'}
-                  </span>
-                  <input
-                    type="number"
-                    min="0"
-                    value={uangDiterima}
-                    onChange={(e) => setUangDiterima(e.target.value)}
-                    placeholder="0"
-                    className="mt-1 min-h-12 w-full rounded-xl border border-neutral-300 px-3 text-lg font-bold outline-none focus:border-brand-600"
-                  />
-                </label>
+                {adalahNonTunai ? (
+                  <div className="space-y-3">
+                    {qrList.length === 0 ? (
+                      <div className="rounded-xl border border-line bg-page p-4 text-center text-sm text-muted space-y-2">
+                        <QrIcon className="mx-auto h-7 w-7 text-muted" aria-hidden="true" />
+                        <p>Belum ada gambar QR Bayar yang diunggah.</p>
+                        <Link
+                          to="/qr-bayar"
+                          className="inline-flex min-h-10 items-center rounded-xl bg-sky px-4 text-xs font-semibold text-ink"
+                        >
+                          Tambah QR Bayar
+                        </Link>
+                      </div>
+                    ) : (
+                      <div className="space-y-3 rounded-2xl border border-line bg-page p-3">
+                        {/* Pemilih QR */}
+                        {qrList.length > 1 && (
+                          <div className="flex flex-wrap gap-1.5">
+                            {qrList.map((q) => (
+                              <button
+                                key={q.id}
+                                type="button"
+                                onClick={() => setQrTerpilihId(q.id)}
+                                className={`min-h-9 rounded-lg px-3 text-xs font-semibold ${
+                                  qrAktif?.id === q.id
+                                    ? 'bg-sky text-ink'
+                                    : 'border border-line bg-white text-muted hover:text-ink'
+                                }`}
+                              >
+                                {q.label}
+                              </button>
+                            ))}
+                          </div>
+                        )}
 
-                {/* Tombol cepat uang pas & pecahan */}
-                <div className="flex flex-wrap gap-2">
-                  {metodeBayar === 'kasbon' ? (
-                    <button
-                      type="button"
-                      onClick={() => setUangDiterima('0')}
-                      className="min-h-10 rounded-xl bg-amber-100 px-3 text-xs font-bold text-amber-800 hover:bg-amber-200"
-                    >
-                      Rp 0 (Kasbon Penuh)
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      disabled={totalBelanja === 0}
-                      onClick={() => setUangDiterima(String(totalBelanja))}
-                      className="min-h-10 rounded-xl bg-brand-50 px-3 text-xs font-bold text-brand-700 hover:bg-brand-100 disabled:opacity-40"
-                    >
-                      Uang Pas
-                    </button>
-                  )}
-                  {[10000, 20000, 50000, 100000].map((nom) => (
-                    <button
-                      key={nom}
-                      type="button"
-                      onClick={() => setUangDiterima(String(nom))}
-                      className="min-h-10 rounded-xl border border-neutral-300 px-3 text-xs font-semibold text-neutral-700 hover:bg-neutral-50"
-                    >
-                      {formatRupiah(nom)}
-                    </button>
-                  ))}
-                </div>
+                        {qrAktif && (
+                          <div className="flex flex-col items-center gap-2 rounded-xl bg-white p-3 border border-line">
+                            <span className="text-xs font-semibold text-muted">
+                              {qrAktif.label}
+                            </span>
+                            <QrGambar
+                              filePath={qrAktif.file_path}
+                              alt={qrAktif.label}
+                              className="w-full max-w-[280px] aspect-square"
+                            />
+                            <div className="mt-1 text-center">
+                              <p className="text-xs font-medium text-muted">Total yang harus dibayar</p>
+                              <p className="text-3xl font-extrabold tracking-tight text-ink">
+                                {formatRupiah(totalBelanja)}
+                              </p>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    )}
 
-                {metodeBayar === 'tunai' ? (
-                  <div className="flex items-center justify-between rounded-xl bg-neutral-50 px-3 py-2.5">
-                    <span className="text-sm font-medium text-neutral-600">Kembalian</span>
-                    <span className={`text-lg font-bold ${uangKurang ? 'text-red-600' : 'text-neutral-900'}`}>
-                      {uangKurang ? `Kurang ${formatRupiah(totalBelanja - uangAngka)}` : formatRupiah(kembalian)}
-                    </span>
+                    <div className="flex items-center justify-between rounded-xl bg-page px-3 py-2 text-xs text-muted">
+                      <span>Uang diterima (otomatis sama total)</span>
+                      <span className="font-bold text-ink">{formatRupiah(totalBelanja)}</span>
+                    </div>
+
+                    <div className="flex items-start gap-2 rounded-xl border border-warn/40 bg-amber-50 p-3 text-xs font-medium text-amber-900">
+                      <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-warn" aria-hidden="true" />
+                      <span>
+                        Cek notifikasi atau mutasi bank sebelum menyimpan. Aplikasi tidak memverifikasi pembayaran secara otomatis.
+                      </span>
+                    </div>
                   </div>
                 ) : (
-                  <div className="flex items-center justify-between rounded-xl bg-amber-50 px-3 py-2.5">
-                    <span className="text-sm font-medium text-amber-800">Dicatat ke Kasbon</span>
-                    <span className="text-lg font-bold text-amber-700">{formatRupiah(sisaHutang)}</span>
-                  </div>
+                  <>
+                    <label className="block">
+                      <span className="text-sm font-medium text-neutral-700">
+                        {metodeBayar === 'kasbon' ? 'Uang Muka / Bayar Sebagian (Rp)' : 'Uang Diterima (Rp)'}
+                      </span>
+                      <input
+                        type="number"
+                        min="0"
+                        value={uangDiterima}
+                        onChange={(e) => setUangDiterima(e.target.value)}
+                        placeholder="0"
+                        className="mt-1 min-h-12 w-full rounded-xl border border-neutral-300 px-3 text-lg font-bold outline-none focus:border-brand-600"
+                      />
+                    </label>
+
+                    {/* Tombol cepat uang pas & pecahan */}
+                    <div className="flex flex-wrap gap-2">
+                      {metodeBayar === 'kasbon' ? (
+                        <button
+                          type="button"
+                          onClick={() => setUangDiterima('0')}
+                          className="min-h-10 rounded-xl bg-amber-100 px-3 text-xs font-bold text-amber-800 hover:bg-amber-200"
+                        >
+                          Rp 0 (Kasbon Penuh)
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={totalBelanja === 0}
+                          onClick={() => setUangDiterima(String(totalBelanja))}
+                          className="min-h-10 rounded-xl bg-brand-50 px-3 text-xs font-bold text-brand-700 hover:bg-brand-100 disabled:opacity-40"
+                        >
+                          Uang Pas
+                        </button>
+                      )}
+                      {[10000, 20000, 50000, 100000].map((nom) => (
+                        <button
+                          key={nom}
+                          type="button"
+                          onClick={() => setUangDiterima(String(nom))}
+                          className="min-h-10 rounded-xl border border-neutral-300 px-3 text-xs font-semibold text-neutral-700 hover:bg-neutral-50"
+                        >
+                          {formatRupiah(nom)}
+                        </button>
+                      ))}
+                    </div>
+
+                    {metodeBayar === 'tunai' ? (
+                      <div className="flex items-center justify-between rounded-xl bg-neutral-50 px-3 py-2.5">
+                        <span className="text-sm font-medium text-neutral-600">Kembalian</span>
+                        <span className={`text-lg font-bold ${uangKurang ? 'text-red-600' : 'text-neutral-900'}`}>
+                          {uangKurang ? `Kurang ${formatRupiah(totalBelanja - uangAngka)}` : formatRupiah(kembalian)}
+                        </span>
+                      </div>
+                    ) : (
+                      <div className="flex items-center justify-between rounded-xl bg-amber-50 px-3 py-2.5">
+                        <span className="text-sm font-medium text-amber-800">Dicatat ke Kasbon</span>
+                        <span className="text-lg font-bold text-amber-700">{formatRupiah(sisaHutang)}</span>
+                      </div>
+                    )}
+                  </>
                 )}
 
                 {errorKasir && (
@@ -570,14 +714,32 @@ export default function HalamanKasir() {
                                 SELESAI
                               </span>
                             )}
+                            {s.jenis === 'layanan' && (
+                              <span className="rounded-lg bg-sky-soft px-2 py-0.5 text-xs font-bold text-navy">
+                                LAYANAN
+                              </span>
+                            )}
                             {s.metode_bayar === 'kasbon' && (
                               <span className="rounded-lg bg-amber-50 px-2 py-0.5 text-xs font-bold text-amber-700">
                                 KASBON {s.customers?.nama ? `• ${s.customers.nama}` : ''}
                               </span>
                             )}
+                            {s.metode_bayar === 'qris' && (
+                              <span className="rounded-lg bg-sky-soft px-2 py-0.5 text-xs font-bold text-sky-text">
+                                QRIS
+                              </span>
+                            )}
+                            {s.metode_bayar === 'transfer' && (
+                              <span className="rounded-lg bg-sky-soft px-2 py-0.5 text-xs font-bold text-sky-text">
+                                TRANSFER
+                              </span>
+                            )}
                           </div>
                           <p className="text-xs text-neutral-500">
-                            {s.sale_items?.length ?? 0} jenis barang • Laba: {formatRupiah(s.total_laba)}
+                            {s.jenis === 'layanan'
+                              ? 'Transaksi layanan tanpa barang'
+                              : `${s.sale_items?.length ?? 0} jenis barang`}{' '}
+                            • Laba: {formatRupiah(s.total_laba)}
                           </p>
                         </div>
 
@@ -725,7 +887,9 @@ export default function HalamanKasir() {
             <h3 className="text-lg font-bold text-red-700">Batalkan Transaksi?</h3>
             <p className="mt-2 text-sm text-neutral-600">
               Transaksi senilai <span className="font-bold">{formatRupiah(batalItem.total)}</span> akan dibatalkan
-              dan stok semua barang akan dikembalikan.
+              {batalItem.jenis === 'layanan'
+                ? ' dan saldo layanan dikembalikan sebesar modal.'
+                : ' dan stok semua barang akan dikembalikan.'}
             </p>
             {errorBatal && (
               <p role="alert" className="mt-3 rounded-xl bg-red-50 px-3 py-2 text-xs text-red-700">
@@ -751,6 +915,18 @@ export default function HalamanKasir() {
             </div>
           </div>
         </div>
+      )}
+      {/* Form transaksi layanan (pulsa / token / DANA) */}
+      {modalLayanan && (
+        <LayananForm
+          akun={qAkunLayanan.data ?? []}
+          pelanggan={pelangganList}
+          onTutup={() => setModalLayanan(false)}
+          onSukses={(pesan) => {
+            setModalLayanan(false)
+            setSuksesLayanan(pesan)
+          }}
+        />
       )}
     </div>
   )

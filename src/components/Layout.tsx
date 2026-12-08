@@ -2,14 +2,18 @@ import type { ComponentType } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import {
+  Archive,
   BarChart3,
   ClipboardList,
+  Coins,
   HandCoins,
   LayoutDashboard,
   LayoutGrid,
   LogOut,
   Package,
   PackageX,
+  Printer,
+  QrCode,
   Settings,
   ShoppingCart,
   Layers,
@@ -56,6 +60,30 @@ const menu: Menu[] = [
     ikon: HandCoins,
     hanyaSidebar: true,
   },
+  {
+    ke: '/saldo-layanan',
+    label: 'Saldo Layanan',
+    ikon: Coins,
+    hanyaSidebar: true,
+  },
+  {
+    ke: '/barang-tidak-laku',
+    label: 'Barang Tidak Laku',
+    ikon: Archive,
+    hanyaSidebar: true,
+  },
+  {
+    ke: '/qr-bayar',
+    label: 'QR Bayar',
+    ikon: QrCode,
+    hanyaSidebar: true,
+  },
+  {
+    ke: '/cetak-harga',
+    label: 'Cetak Daftar Harga',
+    ikon: Printer,
+    hanyaSidebar: true,
+  },
 ]
 
 /**
@@ -83,8 +111,8 @@ export default function Layout() {
 
   return (
     <div className="min-h-dvh bg-surface md:flex">
-      {/* Menu samping: hanya di laptop */}
-      <aside className="sticky top-0 hidden h-dvh w-64 shrink-0 flex-col bg-ink md:flex">
+      {/* Menu samping: hanya di laptop, disembunyikan saat cetak */}
+      <aside className="sticky top-0 hidden h-dvh w-64 shrink-0 flex-col bg-ink md:flex print:hidden">
         <div className="flex items-center gap-3 px-5 py-6">
           <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-sky text-lg font-bold text-ink">
             W
@@ -146,8 +174,8 @@ export default function Layout() {
       </aside>
 
       <div className="flex min-h-dvh flex-1 flex-col">
-        {/* Header: di HP memuat nama warung + tombol Keluar */}
-        <header className="flex items-center justify-between gap-3 border-b border-line bg-white px-4 py-3 md:hidden">
+        {/* Header: di HP memuat nama warung + tombol Keluar, disembunyikan saat cetak */}
+        <header className="flex items-center justify-between gap-3 border-b border-line bg-white px-4 py-3 md:hidden print:hidden">
           <div className="flex min-w-0 items-center gap-2.5">
             <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-sky text-base font-bold text-ink">
               W
@@ -168,7 +196,7 @@ export default function Layout() {
         </header>
 
         {/* Isi halaman. pb-24 memberi ruang untuk navigasi bawah di HP */}
-        <main className="flex-1 px-4 py-5 pb-28 md:px-8 md:py-7 md:pb-8">
+        <main className="flex-1 px-4 py-5 pb-28 md:px-8 md:py-7 md:pb-8 print:p-0">
           {/* Kunci per alamat: animasi hanya jalan saat pindah halaman */}
           <div key={lokasi.pathname} className="animasi-halaman">
             <Outlet />
@@ -176,8 +204,8 @@ export default function Layout() {
         </main>
       </div>
 
-      {/* Navigasi bawah: hanya di HP, 5 item, tiap tombol >= 44 px */}
-      <nav className="fixed inset-x-0 bottom-0 z-20 grid grid-cols-5 border-t border-line bg-white pb-[env(safe-area-inset-bottom)] md:hidden">
+      {/* Navigasi bawah: hanya di HP, 5 item, tiap tombol >= 44 px, disembunyikan saat cetak */}
+      <nav className="fixed inset-x-0 bottom-0 z-20 grid grid-cols-5 border-t border-line bg-white pb-[env(safe-area-inset-bottom)] md:hidden print:hidden">
         {menuBawah.map((m) => {
           const Ikon = m.ikon
           return (

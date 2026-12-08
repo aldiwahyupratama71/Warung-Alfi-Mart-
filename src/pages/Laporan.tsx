@@ -49,6 +49,10 @@ export default function HalamanLaporan() {
   const pelanggan = qLaporan.data?.pelanggan ?? []
   const entriHutang = qLaporan.data?.entriHutang ?? []
   const terlaris = qLaporan.data?.terlaris ?? []
+  const akunLayanan = qLaporan.data?.akunLayanan ?? []
+  const entriLayanan = qLaporan.data?.entriLayanan ?? []
+  const itemLayanan = qLaporan.data?.itemLayanan ?? []
+  const qrCodes = qLaporan.data?.qrCodes ?? []
 
   return (
     <div className="space-y-5">
@@ -66,10 +70,25 @@ export default function HalamanLaporan() {
             kerugian.length === 0 &&
             belanja.length === 0 &&
             pelanggan.length === 0 &&
-            entriHutang.length === 0
+            entriHutang.length === 0 &&
+            entriLayanan.length === 0 &&
+            qrCodes.length === 0
           }
           onClick={() =>
-            unduhCsvLaporan(penjualan, pengeluaran, kerugian, belanja, pelanggan, entriHutang, tglMulai, tglSelesai)
+            unduhCsvLaporan(
+              penjualan,
+              pengeluaran,
+              kerugian,
+              belanja,
+              pelanggan,
+              entriHutang,
+              akunLayanan,
+              entriLayanan,
+              itemLayanan,
+              qrCodes,
+              tglMulai,
+              tglSelesai,
+            )
           }
           className="min-h-11 rounded-xl border border-neutral-300 bg-white px-4 text-sm font-semibold text-neutral-700 shadow-xs hover:bg-neutral-50 disabled:opacity-50"
         >
@@ -133,14 +152,14 @@ export default function HalamanLaporan() {
       ) : (
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
           <div className="rounded-2xl border border-neutral-200 bg-white p-4 shadow-xs">
-            <p className="text-xs font-medium text-neutral-500">Total Omzet ({ringkasan?.totalTransaksiPeriode ?? 0} struk)</p>
+            <p className="text-xs font-medium text-neutral-500">Omzet Barang ({ringkasan?.totalTransaksiPeriode ?? 0} struk)</p>
             <p className="mt-1 text-xl font-bold text-neutral-900">
               {formatRupiah(ringkasan?.totalOmzetPeriode ?? 0)}
             </p>
           </div>
 
           <div className="rounded-2xl border border-neutral-200 bg-white p-4 shadow-xs">
-            <p className="text-xs font-medium text-neutral-500">Laba Kotor (Penjualan)</p>
+            <p className="text-xs font-medium text-neutral-500">Laba Kotor (Barang + Layanan)</p>
             <p className="mt-1 text-xl font-bold text-neutral-900">
               {formatRupiah(ringkasan?.totalLabaKotorPeriode ?? 0)}
             </p>
@@ -169,6 +188,80 @@ export default function HalamanLaporan() {
             >
               {formatRupiah(ringkasan?.totalLabaBersihPeriode ?? 0)}
             </p>
+          </div>
+        </div>
+      )}
+
+      {/* Penjualan per Metode Bayar & Uang Laci */}
+      {!qLaporan.isPending && (
+        <div className="kartu">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <h3 className="text-sm font-bold text-ink">Penjualan per Metode Bayar</h3>
+            <p className="text-xs text-muted">Uang laci hanya menghitung transaksi Tunai</p>
+          </div>
+          <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-5">
+            <div className="rounded-xl bg-surface p-3 border border-line">
+              <p className="text-xs text-muted">Uang Laci (Tunai)</p>
+              <p className="mt-1 text-base font-bold text-ink">
+                {formatRupiah(ringkasan?.uangLaciTunaiPeriode ?? 0)}
+              </p>
+            </div>
+            <div className="rounded-xl bg-surface p-3">
+              <p className="text-xs text-muted">Tunai</p>
+              <p className="mt-1 text-base font-bold text-ink">
+                {formatRupiah(ringkasan?.totalTunaiPeriode ?? 0)}
+              </p>
+            </div>
+            <div className="rounded-xl bg-surface p-3">
+              <p className="text-xs text-muted">QRIS</p>
+              <p className="mt-1 text-base font-bold text-sky-text">
+                {formatRupiah(ringkasan?.totalQrisPeriode ?? 0)}
+              </p>
+            </div>
+            <div className="rounded-xl bg-surface p-3">
+              <p className="text-xs text-muted">Transfer</p>
+              <p className="mt-1 text-base font-bold text-sky-text">
+                {formatRupiah(ringkasan?.totalTransferPeriode ?? 0)}
+              </p>
+            </div>
+            <div className="rounded-xl bg-amber-50/60 p-3">
+              <p className="text-xs text-amber-800">Kasbon</p>
+              <p className="mt-1 text-base font-bold text-amber-700">
+                {formatRupiah(ringkasan?.totalKasbonPeriode ?? 0)}
+              </p>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Baris Layanan: uang diterima, modal terpakai, laba layanan */}
+      {!qLaporan.isPending && (
+        <div className="kartu">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <h3 className="text-sm font-bold text-ink">
+              Layanan ({ringkasan?.jumlahTransaksiLayananPeriode ?? 0} transaksi)
+            </h3>
+            <p className="text-xs text-muted">Tidak termasuk omzet barang</p>
+          </div>
+          <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <div className="rounded-xl bg-surface p-3">
+              <p className="text-xs text-muted">Uang diterima</p>
+              <p className="mt-1 text-lg font-bold text-ink">
+                {formatRupiah(ringkasan?.totalOmzetLayananPeriode ?? 0)}
+              </p>
+            </div>
+            <div className="rounded-xl bg-surface p-3">
+              <p className="text-xs text-muted">Modal terpakai (saldo)</p>
+              <p className="mt-1 text-lg font-bold text-ink">
+                {formatRupiah(ringkasan?.totalModalLayananPeriode ?? 0)}
+              </p>
+            </div>
+            <div className="rounded-xl bg-surface p-3">
+              <p className="text-xs text-muted">Laba layanan</p>
+              <p className="mt-1 text-lg font-bold text-ok">
+                {formatRupiah(ringkasan?.totalLabaLayananPeriode ?? 0)}
+              </p>
+            </div>
           </div>
         </div>
       )}

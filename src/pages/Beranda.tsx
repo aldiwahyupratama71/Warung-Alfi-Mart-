@@ -63,6 +63,11 @@ export default function Beranda() {
     .sort((a, b) => a.stok / Math.max(a.stok_minimum, 1) - b.stok / Math.max(b.stok_minimum, 1))
     .slice(0, 4)
 
+  // Saldo layanan yang sudah menyentuh batas minimum
+  const saldoMenipis = (qLaporan.data?.akunLayanan ?? []).filter(
+    (a) => a.aktif && a.saldo <= a.saldo_minimum,
+  )
+
   if (qLaporan.isPending) {
     return (
       <div className="space-y-4">
@@ -171,7 +176,7 @@ export default function Beranda() {
                       </span>
                       <div className="min-w-0 flex-1">
                         <p className="truncate text-sm font-semibold">
-                          {namaItem || 'Transaksi'}
+                          {namaItem || (s.jenis === 'layanan' ? 'Layanan' : 'Transaksi')}
                           {jumlahItem > 2 ? ` +${jumlahItem - 2}` : ''}
                         </p>
                         <p className="text-[11px] text-muted">
@@ -234,6 +239,29 @@ export default function Beranda() {
                 </ul>
                 <Link to="/daftar-belanja" className="btn-utama mt-4 w-full">
                   Buka Daftar Belanja
+                </Link>
+              </>
+            )}
+          </section>
+
+          {/* Saldo layanan menipis */}
+          <section className="rounded-2xl border border-warn/40 bg-warn-soft p-5">
+            <h2 className="text-base font-bold">Saldo layanan menipis</h2>
+
+            {saldoMenipis.length === 0 ? (
+              <p className="mt-2 text-sm text-muted">Saldo pulsa, token, dan DANA masih aman.</p>
+            ) : (
+              <>
+                <ul className="mt-2 space-y-1.5">
+                  {saldoMenipis.map((a) => (
+                    <li key={a.account_id} className="flex items-center justify-between gap-2 text-sm">
+                      <span className="truncate">{a.nama}</span>
+                      <span className="shrink-0 font-bold">{formatRupiah(a.saldo)}</span>
+                    </li>
+                  ))}
+                </ul>
+                <Link to="/saldo-layanan" className="btn-utama mt-4 w-full">
+                  Isi Saldo Layanan
                 </Link>
               </>
             )}

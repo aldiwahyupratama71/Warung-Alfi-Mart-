@@ -67,7 +67,8 @@ export function deretHarian(penjualan: Sale[], jumlahHari = 7): TitikHarian[] {
   for (const s of penjualan) {
     const kunci = tanggalJakarta(new Date(s.waktu))
     const cur = peta.get(kunci) ?? { omzet: 0, laba: 0, transaksi: 0 }
-    cur.omzet += Number(s.total)
+    // Omzet barang tidak termasuk layanan; laba mencakup barang + layanan
+    if (s.jenis !== 'layanan') cur.omzet += Number(s.total)
     cur.laba += Number(s.total_laba)
     cur.transaksi += 1
     peta.set(kunci, cur)

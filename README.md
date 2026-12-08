@@ -200,6 +200,41 @@ supabase/migrations/
 | 10 | Kasbon pelanggan | ✅ selesai |
 | 11 | Foto produk (Storage + kompresi WebP) | ✅ selesai |
 | 12 | Penyegaran UI (tema, navigasi, Beranda) — fase 1 | ✅ selesai |
+| 13 | Layanan digital (pulsa, token listrik, DANA) + saldo | ✅ selesai |
+
+## TAHAP 13 — Layanan digital
+
+Saldo akun layanan **tidak disimpan sebagai kolom**. Saldo selalu dihitung dari
+`sum(service_entries.jumlah)` lewat view `service_balances`, jadi bisa diaudit:
+saldo harus sama dengan jumlah semua entri.
+
+| Tabel | Isi |
+| ----- | --- |
+| `service_accounts` | akun saldo (Pulsa, Token Listrik, DANA) + `saldo_minimum` |
+| `service_entries` | buku besar bertanda: `isi_saldo` (+), `penjualan` (−modal), `koreksi` (±) |
+| `service_sale_items` | rincian satu transaksi layanan (nominal, harga jual, modal) |
+
+Entri saldo dikunci trigger: tidak boleh diubah/dihapus. Transaksi layanan
+tersimpan di `sales` dengan `jenis = 'layanan'` — **omzet barang tidak termasuk
+layanan**; laba layanan masuk laba kotor dan laba bersih.
+
+Langkah pasang:
+
+1. Supabase → SQL Editor → New query → tempel isi `supabase/migrations/009_service.sql` → Run.
+2. `npm run dev`, login, buka menu **Layanan** di Kasir.
+
+Uji berantai: isi saldo Pulsa 100.000 → jual pulsa modal 20.000 → saldo 80.000 →
+batalkan transaksi itu → saldo kembali 100.000.
+
+Cek saldo langsung di SQL Editor:
+
+```sql
+select a.nama, a.saldo_minimum, coalesce(sum(e.jumlah), 0) as saldo_dari_entri
+  from public.service_accounts a
+  left join public.service_entries e on e.account_id = a.id
+ group by a.id, a.nama, a.saldo_minimum
+ order by a.nama;
+```
 
 PWA, deploy Cloudflare Pages, dan domain dikerjakan setelah TAHAP 6.
 

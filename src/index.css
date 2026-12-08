@@ -184,3 +184,37 @@
     transform: none;
   }
 }
+
+/* ============================================================
+   Gaya Cetak A4 (TAHAP 16 — Cetak Daftar Harga)
+   Hitam-putih, bersih, pemisahan halaman rapi untuk puluhan produk.
+   ============================================================ */
+@page {
+  size: A4 portrait;
+  margin: 12mm;
+}
+
+@media print {
+  body {
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+
+  .animasi-halaman {
+    animation: none !important;
+  }
+
+  .cetak-blok-jenis h2 {
+    break-after: avoid;
+    page-break-after: avoid;
+  }
+
+  .cetak-baris {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  thead {
+    display: table-header-group;
+  }
+}
