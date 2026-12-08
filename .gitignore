@@ -1,0 +1,14 @@
+# Dependensi & hasil build
+node_modules
+dist
+dist-ssr
+
+# Rahasia — jangan pernah di-commit
+.env.local
+.env*.local
+
+# Sampah editor / OS
+.vite
+*.log
+.DS_Store
+Thumbs.db

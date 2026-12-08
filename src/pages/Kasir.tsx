@@ -1,0 +1,737 @@
+import { useMemo, useState } from 'react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { formatRupiah, formatStok } from '../lib/format'
+import { ambilProduk, type Produk } from '../lib/products'
+import {
+  ambilRiwayatPenjualan,
+  batalkanPenjualan,
+  simpanPenjualan,
+  type ItemKeranjang,
+  type Sale,
+} from '../lib/sales'
+import { ambilPelanggan, tambahPelanggan, type Customer } from '../lib/debt'
+import ProductSearch from '../components/ProductSearch'
+
+export default function HalamanKasir() {
+  const qc = useQueryClient()
+  const [tab, setTab] = useState<'kasir' | 'riwayat'>('kasir')
+
+  // State Kasir
+  const [keranjang, setKeranjang] = useState<ItemKeranjang[]>([])
+  const [metodeBayar, setMetodeBayar] = useState<'tunai' | 'kasbon'>('tunai')
+  const [customerId, setCustomerId] = useState<string>('')
+  const [cariPelanggan, setCariPelanggan] = useState('')
+  const [uangDiterima, setUangDiterima] = useState('')
+  const [errorKasir, setErrorKasir] = useState<string | null>(null)
+  const [suksesBayar, setSuksesBayar] = useState<{
+    total: number
+    kembalian: number
+    metode: 'tunai' | 'kasbon'
+    sisaHutang: number
+  } | null>(null)
+
+  // Modal Tambah Pelanggan Cepat
+  const [modalPelanggan, setModalPelanggan] = useState(false)
+  const [namaPelangganBaru, setNamaPelangganBaru] = useState('')
+  const [telpPelangganBaru, setTelpPelangganBaru] = useState('')
+  const [errPelangganBaru, setErrPelangganBaru] = useState<string | null>(null)
+
+  // Modal Konfirmasi Stok Minus
+  const [konfirmasiMinus, setKonfirmasiMinus] = useState<string | null>(null)
+
+  // State Riwayat
+  const [bukaDetailId, setBukaDetailId] = useState<string | null>(null)
+  const [batalItem, setBatalItem] = useState<Sale | null>(null)
+  const [errorBatal, setErrorBatal] = useState<string | null>(null)
+
+  const qProduk = useQuery({ queryKey: ['produk'], queryFn: ambilProduk })
+  const qRiwayat = useQuery({ queryKey: ['riwayat-penjualan'], queryFn: ambilRiwayatPenjualan })
+  const qPelanggan = useQuery({ queryKey: ['pelanggan'], queryFn: () => ambilPelanggan(true) })
+
+  const produkList = qProduk.data ?? []
+  const riwayatList = qRiwayat.data ?? []
+  const pelangganList = qPelanggan.data ?? []
+
+  const pelangganTersaring = useMemo(() => {
+    const q = cariPelanggan.trim().toLowerCase()
+    if (!q) return pelangganList
+    return pelangganList.filter(
+      (c) => c.nama.toLowerCase().includes(q) || (c.telepon ?? '').includes(q),
+    )
+  }, [pelangganList, cariPelanggan])
+
+  // Hitung total belanja (subtotal tiap item dibulatkan ke rupiah terdekat)
+  const totalBelanja = useMemo(() => {
+    return keranjang.reduce((sum, item) => sum + Math.round(item.harga_jual * item.jumlah), 0)
+  }, [keranjang])
+
+  const uangAngka = parseFloat(uangDiterima || '0') || 0
+  const kembalian = Math.max(0, Math.round(uangAngka - totalBelanja))
+  const sisaHutang = metodeBayar === 'kasbon' ? Math.max(0, Math.round(totalBelanja - uangAngka)) : 0
+  const uangKurang = metodeBayar === 'tunai' && totalBelanja > 0 && uangAngka < totalBelanja
+
+  function tambahKeKeranjang(p: Produk) {
+    setSuksesBayar(null)
+    setErrorKasir(null)
+    setKeranjang((prev) => {
+      const ada = prev.find((x) => x.product_id === p.id)
+      if (ada) {
+        return prev.map((x) =>
+          x.product_id === p.id ? { ...x, jumlah: Number((x.jumlah + 1).toFixed(3)) } : x,
+        )
+      }
+      return [
+        ...prev,
+        {
+          product_id: p.id,
+          nama: p.nama,
+          satuan: p.satuan,
+          harga_jual: p.harga_jual,
+          stok_saat_ini: p.stok,
+          jumlah: 1,
+        },
+      ]
+    })
+  }
+
+  function ubahJumlah(product_id: string, jumlahBaru: number) {
+    if (jumlahBaru <= 0) {
+      setKeranjang((prev) => prev.filter((x) => x.product_id !== product_id))
+      return
+    }
+    setKeranjang((prev) =>
+      prev.map((x) =>
+        x.product_id === product_id ? { ...x, jumlah: Number(jumlahBaru.toFixed(3)) } : x,
+      ),
+    )
+  }
+
+  const mutSimpan = useMutation({
+    mutationFn: async (izinkanStokMinus: boolean) => {
+      const items = keranjang.map((k) => ({
+        product_id: k.product_id,
+        jumlah: k.jumlah,
+        izinkan_stok_minus: izinkanStokMinus,
+      }))
+      await simpanPenjualan(
+        items,
+        uangAngka,
+        metodeBayar,
+        metodeBayar === 'kasbon' ? customerId : null,
+      )
+    },
+    onSuccess: () => {
+      setSuksesBayar({ total: totalBelanja, kembalian, metode: metodeBayar, sisaHutang })
+      setKeranjang([])
+      setUangDiterima('')
+      setMetodeBayar('tunai')
+      setCustomerId('')
+      setCariPelanggan('')
+      setKonfirmasiMinus(null)
+      setErrorKasir(null)
+      qc.invalidateQueries({ queryKey: ['produk'] })
+      qc.invalidateQueries({ queryKey: ['riwayat-penjualan'] })
+      qc.invalidateQueries({ queryKey: ['riwayat-stok'] })
+      qc.invalidateQueries({ queryKey: ['kasbon'] })
+      qc.invalidateQueries({ queryKey: ['laporan'] })
+    },
+    onError: (err) => {
+      const msg = err instanceof Error ? err.message : 'Gagal menyimpan transaksi.'
+      if (msg.toLowerCase().includes('stok') && msg.toLowerCase().includes('tidak cukup')) {
+        setKonfirmasiMinus(msg)
+      } else {
+        setErrorKasir(msg)
+      }
+    },
+  })
+
+  const mutPelangganBaru = useMutation({
+    mutationFn: async () => {
+      if (!namaPelangganBaru.trim()) throw new Error('Nama pelanggan wajib diisi.')
+      return await tambahPelanggan({ nama: namaPelangganBaru, telepon: telpPelangganBaru })
+    },
+    onSuccess: (baru: Customer) => {
+      qc.invalidateQueries({ queryKey: ['pelanggan'] })
+      qc.invalidateQueries({ queryKey: ['kasbon'] })
+      setCustomerId(baru.id)
+      setModalPelanggan(false)
+      setNamaPelangganBaru('')
+      setTelpPelangganBaru('')
+      setErrPelangganBaru(null)
+    },
+    onError: (err) => setErrPelangganBaru(err instanceof Error ? err.message : 'Gagal menambah pelanggan.'),
+  })
+
+  const mutBatal = useMutation({
+    mutationFn: (sale_id: string) => batalkanPenjualan(sale_id),
+    onSuccess: () => {
+      setBatalItem(null)
+      setErrorBatal(null)
+      qc.invalidateQueries({ queryKey: ['produk'] })
+      qc.invalidateQueries({ queryKey: ['riwayat-penjualan'] })
+      qc.invalidateQueries({ queryKey: ['riwayat-stok'] })
+      qc.invalidateQueries({ queryKey: ['kasbon'] })
+      qc.invalidateQueries({ queryKey: ['laporan'] })
+    },
+    onError: (err) => {
+      setErrorBatal(err instanceof Error ? err.message : 'Gagal membatalkan transaksi.')
+    },
+  })
+
+  // Kelompokkan riwayat penjualan per hari (zona Asia/Jakarta)
+  const riwayatPerHari = useMemo(() => {
+    const grup: Record<string, Sale[]> = {}
+    for (const s of riwayatList) {
+      const tgl = new Date(s.waktu).toLocaleDateString('id-ID', {
+        timeZone: 'Asia/Jakarta',
+        weekday: 'long',
+        day: 'numeric',
+        month: 'long',
+        year: 'numeric',
+      })
+      if (!grup[tgl]) grup[tgl] = []
+      grup[tgl].push(s)
+    }
+    return Object.entries(grup)
+  }, [riwayatList])
+
+  function formatJam(iso: string) {
+    return new Date(iso).toLocaleTimeString('id-ID', {
+      timeZone: 'Asia/Jakarta',
+      hour: '2-digit',
+      minute: '2-digit',
+    })
+  }
+
+  return (
+    <div className="space-y-4">
+      {/* Header + Tab Kasir / Riwayat */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-xl font-bold text-neutral-900">Kasir</h2>
+        <div className="flex rounded-xl bg-neutral-200 p-1">
+          <button
+            type="button"
+            onClick={() => setTab('kasir')}
+            className={`min-h-10 rounded-lg px-4 text-xs font-semibold ${
+              tab === 'kasir' ? 'bg-white text-neutral-900 shadow-xs' : 'text-neutral-600'
+            }`}
+          >
+            Kasir
+          </button>
+          <button
+            type="button"
+            onClick={() => setTab('riwayat')}
+            className={`min-h-10 rounded-lg px-4 text-xs font-semibold ${
+              tab === 'riwayat' ? 'bg-white text-neutral-900 shadow-xs' : 'text-neutral-600'
+            }`}
+          >
+            Riwayat Penjualan
+          </button>
+        </div>
+      </div>
+
+      {tab === 'kasir' && (
+        <div className="space-y-4 lg:grid lg:grid-cols-12 lg:gap-6 lg:space-y-0">
+          {/* Kolom Kiri (HP: atas) = Pencarian & Keranjang */}
+          <div className="space-y-4 lg:col-span-7">
+            <ProductSearch
+              produkList={produkList}
+              onPilih={tambahKeKeranjang}
+              placeholder="Ketik nama barang untuk masuk keranjang..."
+            />
+
+            {/* Notifikasi Sukses Bayar */}
+            {suksesBayar && (
+              <div className="rounded-2xl border border-brand-200 bg-brand-50 p-4 text-brand-900">
+                <p className="font-bold">✅ Transaksi tersimpan!</p>
+                {suksesBayar.metode === 'tunai' ? (
+                  <p className="mt-1 text-sm">
+                    Total: <span className="font-semibold">{formatRupiah(suksesBayar.total)}</span> • Kembalian:{' '}
+                    <span className="text-lg font-bold text-brand-700">{formatRupiah(suksesBayar.kembalian)}</span>
+                  </p>
+                ) : (
+                  <p className="mt-1 text-sm">
+                    Total: <span className="font-semibold">{formatRupiah(suksesBayar.total)}</span> • Masuk Kasbon:{' '}
+                    <span className="text-lg font-bold text-amber-700">{formatRupiah(suksesBayar.sisaHutang)}</span>
+                  </p>
+                )}
+              </div>
+            )}
+
+            {/* Keranjang Belanja */}
+            <div className="rounded-2xl border border-neutral-200 bg-white p-4 shadow-xs">
+              <div className="flex items-center justify-between border-b border-neutral-100 pb-3">
+                <h3 className="font-bold text-neutral-900">Keranjang ({keranjang.length} item)</h3>
+                {keranjang.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setKeranjang([])}
+                    className="text-xs font-medium text-red-600 hover:underline"
+                  >
+                    Kosongkan
+                  </button>
+                )}
+              </div>
+
+              {keranjang.length === 0 ? (
+                <p className="py-8 text-center text-sm text-neutral-400">
+                  Keranjang kosong. Cari dan ketuk barang di atas.
+                </p>
+              ) : (
+                <ul className="divide-y divide-neutral-100">
+                  {keranjang.map((item) => {
+                    const subtotal = Math.round(item.harga_jual * item.jumlah)
+                    const stokKurang = item.jumlah > item.stok_saat_ini
+                    return (
+                      <li key={item.product_id} className="py-3">
+                        <div className="flex items-start justify-between gap-2">
+                          <div>
+                            <p className="font-semibold text-neutral-900">{item.nama}</p>
+                            <p className="text-xs text-neutral-500">
+                              {formatRupiah(item.harga_jual)} / {item.satuan}
+                              {stokKurang && (
+                                <span className="ml-2 font-semibold text-red-600">
+                                  (Stok sisa {formatStok(item.stok_saat_ini)})
+                                </span>
+                              )}
+                            </p>
+                          </div>
+                          <p className="font-bold text-neutral-900">{formatRupiah(subtotal)}</p>
+                        </div>
+
+                        <div className="mt-2 flex items-center justify-between gap-3">
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => ubahJumlah(item.product_id, item.jumlah - 1)}
+                              className="flex h-10 w-10 items-center justify-center rounded-xl border border-neutral-300 text-lg font-bold text-neutral-700 hover:bg-neutral-100"
+                            >
+                              -
+                            </button>
+                            <input
+                              type="number"
+                              step="0.001"
+                              min="0.001"
+                              value={item.jumlah}
+                              onChange={(e) => {
+                                const val = parseFloat(e.target.value)
+                                if (!isNaN(val) && val >= 0) ubahJumlah(item.product_id, val)
+                              }}
+                              className="h-10 w-20 rounded-xl border border-neutral-300 text-center text-base font-semibold outline-none focus:border-brand-600"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => ubahJumlah(item.product_id, item.jumlah + 1)}
+                              className="flex h-10 w-10 items-center justify-center rounded-xl border border-neutral-300 text-lg font-bold text-neutral-700 hover:bg-neutral-100"
+                            >
+                              +
+                            </button>
+                            <span className="ml-1 text-xs text-neutral-500">{item.satuan}</span>
+                          </div>
+
+                          <button
+                            type="button"
+                            onClick={() => ubahJumlah(item.product_id, 0)}
+                            className="min-h-10 px-2 text-xs font-medium text-red-600"
+                          >
+                            Hapus
+                          </button>
+                        </div>
+                      </li>
+                    )
+                  })}
+                </ul>
+              )}
+            </div>
+          </div>
+
+          {/* Kolom Kanan (HP: bawah) = Pembayaran */}
+          <div className="lg:col-span-5">
+            <div className="rounded-2xl border border-neutral-200 bg-white p-4 shadow-xs">
+              <div className="flex items-baseline justify-between border-b border-neutral-100 pb-3">
+                <span className="text-sm font-medium text-neutral-600">Total Belanja</span>
+                <span className="text-2xl font-bold text-brand-700">{formatRupiah(totalBelanja)}</span>
+              </div>
+
+              <div className="mt-4 space-y-3">
+                {/* Pilihan Metode Bayar: Tunai / Kasbon */}
+                <div className="grid grid-cols-2 gap-2 rounded-xl bg-neutral-100 p-1">
+                  <button
+                    type="button"
+                    onClick={() => setMetodeBayar('tunai')}
+                    className={`min-h-10 rounded-lg text-sm font-bold ${
+                      metodeBayar === 'tunai' ? 'bg-white text-brand-700 shadow-xs' : 'text-neutral-600'
+                    }`}
+                  >
+                    Tunai
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setMetodeBayar('kasbon')}
+                    className={`min-h-10 rounded-lg text-sm font-bold ${
+                      metodeBayar === 'kasbon' ? 'bg-amber-500 text-white shadow-xs' : 'text-neutral-600'
+                    }`}
+                  >
+                    Kasbon
+                  </button>
+                </div>
+
+                {/* Pemilih Pelanggan saat Kasbon */}
+                {metodeBayar === 'kasbon' && (
+                  <div className="space-y-2 rounded-xl border border-amber-200 bg-amber-50/50 p-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-bold text-amber-900">Pilih Pelanggan *</span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setErrPelangganBaru(null)
+                          setModalPelanggan(true)
+                        }}
+                        className="text-xs font-bold text-brand-700 hover:underline"
+                      >
+                        + Pelanggan Baru
+                      </button>
+                    </div>
+                    <input
+                      type="search"
+                      value={cariPelanggan}
+                      onChange={(e) => setCariPelanggan(e.target.value)}
+                      placeholder="Cari nama pelanggan..."
+                      className="min-h-10 w-full rounded-lg border border-amber-200 bg-white px-2.5 text-sm outline-none focus:border-amber-500"
+                    />
+                    <select
+                      value={customerId}
+                      onChange={(e) => setCustomerId(e.target.value)}
+                      className="min-h-11 w-full rounded-lg border border-amber-300 bg-white px-2.5 text-sm font-medium outline-none focus:border-amber-600"
+                    >
+                      <option value="">-- Pilih Pelanggan --</option>
+                      {pelangganTersaring.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.nama} {c.telepon ? `(${c.telepon})` : ''}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+
+                <label className="block">
+                  <span className="text-sm font-medium text-neutral-700">
+                    {metodeBayar === 'kasbon' ? 'Uang Muka / Bayar Sebagian (Rp)' : 'Uang Diterima (Rp)'}
+                  </span>
+                  <input
+                    type="number"
+                    min="0"
+                    value={uangDiterima}
+                    onChange={(e) => setUangDiterima(e.target.value)}
+                    placeholder="0"
+                    className="mt-1 min-h-12 w-full rounded-xl border border-neutral-300 px-3 text-lg font-bold outline-none focus:border-brand-600"
+                  />
+                </label>
+
+                {/* Tombol cepat uang pas & pecahan */}
+                <div className="flex flex-wrap gap-2">
+                  {metodeBayar === 'kasbon' ? (
+                    <button
+                      type="button"
+                      onClick={() => setUangDiterima('0')}
+                      className="min-h-10 rounded-xl bg-amber-100 px-3 text-xs font-bold text-amber-800 hover:bg-amber-200"
+                    >
+                      Rp 0 (Kasbon Penuh)
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={totalBelanja === 0}
+                      onClick={() => setUangDiterima(String(totalBelanja))}
+                      className="min-h-10 rounded-xl bg-brand-50 px-3 text-xs font-bold text-brand-700 hover:bg-brand-100 disabled:opacity-40"
+                    >
+                      Uang Pas
+                    </button>
+                  )}
+                  {[10000, 20000, 50000, 100000].map((nom) => (
+                    <button
+                      key={nom}
+                      type="button"
+                      onClick={() => setUangDiterima(String(nom))}
+                      className="min-h-10 rounded-xl border border-neutral-300 px-3 text-xs font-semibold text-neutral-700 hover:bg-neutral-50"
+                    >
+                      {formatRupiah(nom)}
+                    </button>
+                  ))}
+                </div>
+
+                {metodeBayar === 'tunai' ? (
+                  <div className="flex items-center justify-between rounded-xl bg-neutral-50 px-3 py-2.5">
+                    <span className="text-sm font-medium text-neutral-600">Kembalian</span>
+                    <span className={`text-lg font-bold ${uangKurang ? 'text-red-600' : 'text-neutral-900'}`}>
+                      {uangKurang ? `Kurang ${formatRupiah(totalBelanja - uangAngka)}` : formatRupiah(kembalian)}
+                    </span>
+                  </div>
+                ) : (
+                  <div className="flex items-center justify-between rounded-xl bg-amber-50 px-3 py-2.5">
+                    <span className="text-sm font-medium text-amber-800">Dicatat ke Kasbon</span>
+                    <span className="text-lg font-bold text-amber-700">{formatRupiah(sisaHutang)}</span>
+                  </div>
+                )}
+
+                {errorKasir && (
+                  <p role="alert" className="rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700">
+                    {errorKasir}
+                  </p>
+                )}
+
+                <button
+                  type="button"
+                  disabled={
+                    keranjang.length === 0 ||
+                    uangKurang ||
+                    (metodeBayar === 'kasbon' && !customerId) ||
+                    mutSimpan.isPending
+                  }
+                  onClick={() => {
+                    setErrorKasir(null)
+                    mutSimpan.mutate(false)
+                  }}
+                  className={`min-h-14 w-full rounded-2xl text-base font-bold text-white shadow-sm disabled:opacity-50 ${
+                    metodeBayar === 'kasbon'
+                      ? 'bg-amber-600 hover:bg-amber-700'
+                      : 'bg-brand-600 hover:bg-brand-700'
+                  }`}
+                >
+                  {mutSimpan.isPending
+                    ? 'Menyimpan…'
+                    : metodeBayar === 'kasbon'
+                      ? 'Simpan Kasbon'
+                      : 'Simpan Transaksi'}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* TAB RIWAYAT PENJUALAN */}
+      {tab === 'riwayat' && (
+        <div className="space-y-4">
+          {qRiwayat.isPending && <p className="text-sm text-neutral-500">Memuat riwayat penjualan…</p>}
+          {!qRiwayat.isPending && riwayatList.length === 0 && (
+            <p className="rounded-2xl border border-dashed border-neutral-300 p-8 text-center text-sm text-neutral-500">
+              Belum ada transaksi penjualan.
+            </p>
+          )}
+
+          {riwayatPerHari.map(([tanggal, sales]) => (
+            <div key={tanggal} className="space-y-2">
+              <h3 className="text-xs font-bold uppercase tracking-wider text-neutral-500">{tanggal}</h3>
+              <div className="space-y-2">
+                {sales.map((s) => {
+                  const buka = bukaDetailId === s.id
+                  const batal = s.status === 'batal'
+                  return (
+                    <div
+                      key={s.id}
+                      className={`rounded-2xl border bg-white p-4 shadow-xs ${
+                        batal ? 'border-neutral-200 opacity-60' : 'border-neutral-200'
+                      }`}
+                    >
+                      <div
+                        onClick={() => setBukaDetailId(buka ? null : s.id)}
+                        className="flex cursor-pointer items-center justify-between gap-2"
+                      >
+                        <div>
+                          <div className="flex items-center gap-2">
+                            <span className="text-sm font-bold text-neutral-900">{formatJam(s.waktu)}</span>
+                            {batal ? (
+                              <span className="rounded-lg bg-red-50 px-2 py-0.5 text-xs font-bold text-red-600">
+                                BATAL
+                              </span>
+                            ) : (
+                              <span className="rounded-lg bg-green-50 px-2 py-0.5 text-xs font-bold text-green-700">
+                                SELESAI
+                              </span>
+                            )}
+                            {s.metode_bayar === 'kasbon' && (
+                              <span className="rounded-lg bg-amber-50 px-2 py-0.5 text-xs font-bold text-amber-700">
+                                KASBON {s.customers?.nama ? `• ${s.customers.nama}` : ''}
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-xs text-neutral-500">
+                            {s.sale_items?.length ?? 0} jenis barang • Laba: {formatRupiah(s.total_laba)}
+                          </p>
+                        </div>
+
+                        <div className="text-right">
+                          <p className={`text-base font-bold ${batal ? 'line-through text-neutral-400' : 'text-brand-700'}`}>
+                            {formatRupiah(s.total)}
+                          </p>
+                          <p className="text-xs text-neutral-400">{buka ? 'Tutup ▲' : 'Detail ▼'}</p>
+                        </div>
+                      </div>
+
+                      {buka && (
+                        <div className="mt-3 border-t border-neutral-100 pt-3 text-sm">
+                          <ul className="space-y-1.5 text-xs">
+                            {s.sale_items?.map((it) => (
+                              <li key={it.id} className="flex justify-between">
+                                <span>
+                                  {it.products?.nama ?? 'Produk'} ({formatStok(it.jumlah)} {it.products?.satuan})
+                                </span>
+                                <span className="font-medium">{formatRupiah(it.subtotal)}</span>
+                              </li>
+                            ))}
+                          </ul>
+
+                          <div className="mt-3 flex items-center justify-between border-t border-neutral-100 pt-2 text-xs text-neutral-500">
+                            <span>
+                              Bayar: {formatRupiah(s.uang_diterima)} • Kembali: {formatRupiah(s.kembalian)}
+                            </span>
+                            {!batal && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setErrorBatal(null)
+                                  setBatalItem(s)
+                                }}
+                                className="min-h-9 rounded-lg border border-red-200 px-3 font-semibold text-red-600 hover:bg-red-50"
+                              >
+                                Batalkan Transaksi
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )
+                })}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* Modal Peringatan Stok Tidak Cukup */}
+      {konfirmasiMinus && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <div className="w-full max-w-sm rounded-3xl bg-white p-5">
+            <h3 className="text-lg font-bold text-red-700">Stok Tidak Cukup</h3>
+            <p className="mt-2 text-sm text-neutral-700">{konfirmasiMinus}</p>
+            <p className="mt-2 text-xs text-neutral-500">
+              Apakah barang fisiknya memang ada di toko (stok belum sempat dicatat)? Jika lanjut, stok di
+              aplikasi akan menjadi minus.
+            </p>
+            <div className="mt-5 flex gap-2">
+              <button
+                type="button"
+                onClick={() => setKonfirmasiMinus(null)}
+                className="min-h-11 flex-1 rounded-xl border border-neutral-300 font-medium text-neutral-700"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                disabled={mutSimpan.isPending}
+                onClick={() => mutSimpan.mutate(true)}
+                className="min-h-11 flex-1 rounded-xl bg-red-600 font-semibold text-white"
+              >
+                {mutSimpan.isPending ? 'Menyimpan…' : 'Tetap Lanjut'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal Tambah Pelanggan Cepat */}
+      {modalPelanggan && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <div className="w-full max-w-sm rounded-3xl bg-white p-5">
+            <h3 className="text-lg font-bold text-neutral-900">Pelanggan Baru</h3>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault()
+                mutPelangganBaru.mutate()
+              }}
+              className="mt-4 space-y-3"
+            >
+              <label className="block">
+                <span className="text-sm font-medium text-neutral-700">Nama Pelanggan *</span>
+                <input
+                  type="text"
+                  required
+                  value={namaPelangganBaru}
+                  onChange={(e) => setNamaPelangganBaru(e.target.value)}
+                  placeholder="Misal: Pak Budi"
+                  className="mt-1 min-h-11 w-full rounded-xl border border-neutral-300 px-3 text-base outline-none focus:border-brand-600"
+                />
+              </label>
+              <label className="block">
+                <span className="text-sm font-medium text-neutral-700">No. HP / WhatsApp</span>
+                <input
+                  type="tel"
+                  value={telpPelangganBaru}
+                  onChange={(e) => setTelpPelangganBaru(e.target.value)}
+                  placeholder="08..."
+                  className="mt-1 min-h-11 w-full rounded-xl border border-neutral-300 px-3 text-base outline-none focus:border-brand-600"
+                />
+              </label>
+              {errPelangganBaru && (
+                <p className="rounded-xl bg-red-50 p-2 text-xs text-red-700">{errPelangganBaru}</p>
+              )}
+              <div className="flex gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setModalPelanggan(false)}
+                  className="min-h-11 flex-1 rounded-xl border border-neutral-300 font-medium text-neutral-700"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  disabled={mutPelangganBaru.isPending}
+                  className="min-h-11 flex-1 rounded-xl bg-brand-600 font-semibold text-white"
+                >
+                  {mutPelangganBaru.isPending ? 'Menyimpan…' : 'Simpan'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal Konfirmasi Batalkan Penjualan */}
+      {batalItem && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <div className="w-full max-w-sm rounded-3xl bg-white p-5">
+            <h3 className="text-lg font-bold text-red-700">Batalkan Transaksi?</h3>
+            <p className="mt-2 text-sm text-neutral-600">
+              Transaksi senilai <span className="font-bold">{formatRupiah(batalItem.total)}</span> akan dibatalkan
+              dan stok semua barang akan dikembalikan.
+            </p>
+            {errorBatal && (
+              <p role="alert" className="mt-3 rounded-xl bg-red-50 px-3 py-2 text-xs text-red-700">
+                {errorBatal}
+              </p>
+            )}
+            <div className="mt-5 flex gap-2">
+              <button
+                type="button"
+                onClick={() => setBatalItem(null)}
+                className="min-h-11 flex-1 rounded-xl border border-neutral-300 font-medium text-neutral-700"
+              >
+                Kembali
+              </button>
+              <button
+                type="button"
+                disabled={mutBatal.isPending}
+                onClick={() => mutBatal.mutate(batalItem.id)}
+                className="min-h-11 flex-1 rounded-xl bg-red-600 font-semibold text-white"
+              >
+                {mutBatal.isPending ? 'Membatalkan…' : 'Ya, Batalkan'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
