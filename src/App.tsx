@@ -16,6 +16,7 @@ import SaldoLayanan from './pages/SaldoLayanan'
 import BarangTidakLaku from './pages/BarangTidakLaku'
 import QrBayar from './pages/QrBayar'
 import { CetakHarga } from './pages/CetakHarga'
+import Pengaturan from './pages/Pengaturan'
 
 /**
  * Peta rute aplikasi.
@@ -44,6 +45,7 @@ export default function App() {
           <Route path="/qr-bayar" element={<QrBayar />} />
           <Route path="/cetak-harga" element={<CetakHarga />} />
           <Route path="/lainnya" element={<Lainnya />} />
+          <Route path="/pengaturan" element={<Pengaturan />} />
           <Route path="/lainnya/pengeluaran" element={<Navigate to="/pengeluaran" replace />} />
         </Route>
       </Route>

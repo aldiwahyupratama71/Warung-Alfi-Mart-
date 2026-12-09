@@ -146,3 +146,27 @@ export const MENU_BAWAH_HP: ItemNav[] = [
 
 /** Grup yang tampil di halaman Lainnya HP */
 export const GRUP_LAINNYA: GrupNav[] = GRUP_NAV.filter((g) => g.tampilDiLainnya)
+
+/**
+ * Judul halaman untuk navbar. Diambil dari label menu yang sama,
+ * supaya tidak ada dua daftar nama halaman.
+ */
+export const JUDUL_HALAMAN: Record<string, string> = {
+  '/beranda': 'Beranda',
+  ...Object.fromEntries(
+    GRUP_NAV.flatMap((grup) => grup.items.map((item) => [item.ke, item.label])),
+  ),
+  '/lainnya': 'Menu Lainnya',
+  '/pengaturan': 'Pengaturan',
+}
+
+/** Judul halaman aktif; alamat tak dikenal jatuh ke nama warung */
+export function judulHalaman(pathname: string): string {
+  return JUDUL_HALAMAN[pathname] ?? 'Warung Saya'
+}
+
+/** Apakah path termasuk salah satu grup (dipakai tab Lainnya di HP) */
+export function pathDiGrup(pathname: string, id: GrupNav['id']): boolean {
+  const grup = GRUP_NAV.find((g) => g.id === id)
+  return Boolean(grup?.items.some((item) => item.ke === pathname))
+}

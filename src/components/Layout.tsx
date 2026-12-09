@@ -1,21 +1,15 @@
 import { useEffect, useState } from 'react'
-import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
+import { Outlet, useLocation } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import {
-  ChevronDown,
-  LayoutGrid,
-  LogOut,
-  PanelLeftClose,
-  PanelLeftOpen,
-  Settings,
-} from 'lucide-react'
-import { useAuth } from '../lib/auth'
+import { ChevronDown, PanelLeftClose, PanelLeftOpen } from 'lucide-react'
 import { ambilProduk } from '../lib/products'
 import { GradientSlideLink } from '@/components/ui/gradient-slide-button'
+import NavbarAtas from './navbar/NavbarAtas'
+import BarAtasHp from './navbar/BarAtasHp'
+import NavBawahHp from './navbar/NavBawahHp'
 import {
   BERANDA_ITEM,
   GRUP_NAV,
-  MENU_BAWAH_HP,
   type ItemNav,
   type SumberBadge,
 } from '../config/nav'
@@ -81,8 +75,6 @@ function simpanStatusGrup(nilai: StatusGrup) {
  * - Laptop: sidebar hitam 3 grup + Beranda, bisa dilipat per grup & diciutkan ke 72 px.
  */
 export default function Layout() {
-  const { sesi, keluar } = useAuth()
-  const navigate = useNavigate()
   const lokasi = useLocation()
   const qProduk = useQuery({ queryKey: ['produk'], queryFn: ambilProduk })
   const jumlahMenipis = (qProduk.data ?? []).filter(
@@ -143,11 +135,6 @@ export default function Layout() {
     setTooltip(null)
   }
 
-  async function tanganiKeluar() {
-    await keluar()
-    navigate('/login', { replace: true })
-  }
-
   function hitungBadgeItem(item: ItemNav): number {
     return item.sumberBadge ? nilaiBadge[item.sumberBadge] : 0
   }
@@ -197,8 +184,6 @@ export default function Layout() {
     )
   }
 
-  const email = sesi?.user.email ?? ''
-
   return (
     <div className="min-h-dvh bg-surface md:flex">
       {/* Menu samping: hanya di laptop, disembunyikan saat cetak */}
@@ -222,9 +207,7 @@ export default function Layout() {
             {!ciut && (
               <div className="min-w-0">
                 <p className="truncate text-base font-bold leading-tight text-white">Warung Saya</p>
-                <p className="truncate text-xs text-white/50" title={email}>
-                  {email}
-                </p>
+                <p className="truncate text-xs text-white/50">Warung kelontong</p>
               </div>
             )}
           </div>
@@ -324,41 +307,6 @@ export default function Layout() {
             )
           })}
         </nav>
-
-        {/* Bagian akun di bawah: tetap terlihat (sticky di bawah flex column) */}
-        <div className="shrink-0 space-y-1 border-t border-white/10 p-3">
-          <button
-            type="button"
-            disabled
-            title={ciut ? undefined : 'Segera hadir'}
-            aria-label={ciut ? 'Pengaturan (Segera hadir)' : undefined}
-            onMouseEnter={(e) => tampilkanTooltip(e.currentTarget, 'Pengaturan (Segera hadir)')}
-            onMouseLeave={sembunyikanTooltip}
-            onFocus={(e) => tampilkanTooltip(e.currentTarget, 'Pengaturan (Segera hadir)')}
-            onBlur={sembunyikanTooltip}
-            className={`flex min-h-11 w-full cursor-not-allowed items-center rounded-xl text-sm font-medium text-white/35 ${
-              ciut ? 'justify-center px-0' : 'gap-3 px-3'
-            }`}
-          >
-            <Settings className="h-5 w-5 shrink-0" aria-hidden="true" />
-            {!ciut && <span>Pengaturan</span>}
-          </button>
-          <button
-            type="button"
-            onClick={tanganiKeluar}
-            aria-label={ciut ? 'Keluar' : undefined}
-            onMouseEnter={(e) => tampilkanTooltip(e.currentTarget, 'Keluar')}
-            onMouseLeave={sembunyikanTooltip}
-            onFocus={(e) => tampilkanTooltip(e.currentTarget, 'Keluar')}
-            onBlur={sembunyikanTooltip}
-            className={`flex min-h-11 w-full cursor-pointer items-center rounded-xl text-sm font-medium text-white/70 hover:bg-white/10 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky ${
-              ciut ? 'justify-center px-0' : 'gap-3 px-3'
-            }`}
-          >
-            <LogOut className="h-5 w-5 shrink-0" aria-hidden="true" />
-            {!ciut && <span>Keluar</span>}
-          </button>
-        </div>
       </aside>
 
       {/* Tooltip mengambang saat sidebar ciut agar tidak terpotong area gulir */}
@@ -373,29 +321,12 @@ export default function Layout() {
       )}
 
       <div className="flex min-h-dvh flex-1 flex-col">
-        {/* Header: di HP memuat nama warung + tombol Keluar, disembunyikan saat cetak */}
-        <header className="flex items-center justify-between gap-3 border-b border-line bg-white px-4 py-3 md:hidden print:hidden">
-          <div className="flex min-w-0 items-center gap-2.5">
-            <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-sky text-base font-bold text-ink">
-              W
-            </span>
-            <div className="min-w-0">
-              <p className="truncate text-sm font-bold leading-tight">Warung Saya</p>
-              <p className="truncate text-[11px] text-muted">{email}</p>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={tanganiKeluar}
-            aria-label="Keluar"
-            className="flex h-11 w-11 items-center justify-center rounded-xl border border-line text-ink"
-          >
-            <LogOut className="h-5 w-5" aria-hidden="true" />
-          </button>
-        </header>
+        {/* Navbar laptop (tanggal + judul + pencarian + aksi) dan bar HP */}
+        <NavbarAtas />
+        <BarAtasHp />
 
-        {/* Isi halaman. pb-24 memberi ruang untuk navigasi bawah di HP */}
-        <main className="flex-1 px-4 py-5 pb-28 md:px-8 md:py-7 md:pb-8 print:p-0">
+        {/* Isi halaman. Ruang bawah = tinggi kapsul nav HP + margin + safe-area */}
+        <main className="flex-1 px-4 py-5 pb-[calc(6.5rem+env(safe-area-inset-bottom))] md:px-8 md:py-7 md:pb-8 print:p-0">
           {/* Kunci per alamat: animasi hanya jalan saat pindah halaman */}
           <div key={lokasi.pathname} className="animasi-halaman">
             <Outlet />
@@ -403,61 +334,8 @@ export default function Layout() {
         </main>
       </div>
 
-      {/* Navigasi bawah: hanya di HP, 5 item, tiap tombol >= 44 px, disembunyikan saat cetak */}
-      <nav
-        aria-label="Navigasi bawah"
-        className="fixed inset-x-0 bottom-0 z-20 grid grid-cols-5 border-t border-line bg-white pb-[env(safe-area-inset-bottom)] md:hidden print:hidden"
-      >
-        {MENU_BAWAH_HP.map((m) => {
-          const Ikon = m.ikon
-          return (
-            <NavLink
-              key={m.ke}
-              to={m.ke}
-              className={({ isActive }) =>
-                `flex min-h-14 flex-col items-center justify-center gap-1 text-[11px] ${
-                  isActive ? 'font-bold text-ink' : 'font-medium text-muted'
-                }`
-              }
-            >
-              {({ isActive }) => (
-                <>
-                  <span
-                    className={`flex h-8 w-12 items-center justify-center rounded-lg ${
-                      isActive ? 'bg-sky' : ''
-                    }`}
-                  >
-                    <Ikon className="h-5 w-5" aria-hidden={true} />
-                  </span>
-                  {m.labelHp ?? m.label}
-                </>
-              )}
-            </NavLink>
-          )
-        })}
-        {/* Lainnya: pintu ke halaman lain di HP */}
-        <NavLink
-          to="/lainnya"
-          className={({ isActive }) =>
-            `flex min-h-14 flex-col items-center justify-center gap-1 text-[11px] ${
-              isActive ? 'font-bold text-ink' : 'font-medium text-muted'
-            }`
-          }
-        >
-          {({ isActive }) => (
-            <>
-              <span
-                className={`flex h-8 w-12 items-center justify-center rounded-lg ${
-                  isActive ? 'bg-sky' : ''
-                }`}
-              >
-                <LayoutGrid className="h-5 w-5" aria-hidden="true" />
-              </span>
-              Lainnya
-            </>
-          )}
-        </NavLink>
-      </nav>
+      {/* Navigasi bawah HP: kapsul melayang, 5 item */}
+      <NavBawahHp />
     </div>
   )
 }
