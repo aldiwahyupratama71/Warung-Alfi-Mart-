@@ -77,7 +77,6 @@ export default function HalamanBarangRusak() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-xl font-bold text-neutral-900">Barang Rusak / Hilang / Kedaluwarsa</h2>
           <p className="text-xs text-neutral-500">Catat penyusutan stok dan hitung nilai kerugian modal.</p>
         </div>
 

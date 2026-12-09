@@ -113,7 +113,6 @@ export default function HalamanKasbon() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-xl font-bold text-neutral-900">Kasbon Pelanggan</h2>
           <p className="text-xs text-neutral-500">Kelola hutang belanja pelanggan dan catat cicilan pembayaran.</p>
         </div>
 

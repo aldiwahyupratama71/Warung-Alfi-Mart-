@@ -71,7 +71,6 @@ export default function Beranda() {
   if (qLaporan.isPending) {
     return (
       <div className="space-y-4">
-        <h1 className="text-xl font-bold">Beranda</h1>
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           {[0, 1, 2, 3].map((i) => (
             <div key={i} className="h-24 animate-pulse rounded-2xl border border-line bg-white" />
@@ -95,7 +94,6 @@ export default function Beranda() {
     <div className="space-y-4">
       <header className="flex flex-wrap items-end justify-between gap-2">
         <div>
-          <h1 className="text-xl font-bold">Beranda</h1>
           <p className="text-xs text-muted">Ringkasan warung hari ini.</p>
         </div>
         <Link

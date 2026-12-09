@@ -104,7 +104,6 @@ export function CetakHarga() {
             <ArrowLeft className="h-5 w-5" />
           </Link>
           <div>
-            <h2 className="text-xl font-bold text-ink">Cetak Daftar Harga</h2>
             <p className="text-xs text-muted">
               Pilih jenis barang, periksa pratinjau, lalu cetak atau simpan PDF.
             </p>
@@ -184,9 +183,10 @@ export function CetakHarga() {
       <div className="mx-auto max-w-[210mm] rounded-2xl border border-line bg-white p-6 text-black shadow-xs sm:p-8 print:max-w-none print:rounded-none print:border-none print:p-0 print:shadow-none">
         {/* Judul & Nama Warung */}
         <div className="border-b-2 border-black pb-3 text-center">
-          <h1 className="text-2xl font-bold uppercase tracking-wide text-black">
+          {/* Judul lembar cetak: bukan <h1> agar halaman tetap punya satu tingkat-1 (navbar) */}
+          <p className="text-2xl font-bold uppercase tracking-wide text-black">
             Daftar Harga
-          </h1>
+          </p>
           <p className="mt-0.5 text-sm font-semibold text-black">Warung Saya</p>
           <p className="mt-1 text-xs text-neutral-700 print:text-black">
             Tanggal cetak: {tanggalCetak}

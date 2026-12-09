@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { formatRupiah } from '../lib/format'
 import { ambilPengeluaran, setAktifPengeluaran, tambahPengeluaran, type Expense } from '../lib/expenses'
@@ -14,6 +15,7 @@ function getHariIni(): string {
 
 export default function HalamanPengeluaran() {
   const qc = useQueryClient()
+  const [searchParams, setSearchParams] = useSearchParams()
   const [filterBulan, setFilterBulan] = useState(getBulanSekarang())
   const [tampilBatal, setTampilBatal] = useState(false)
 
@@ -92,6 +94,16 @@ export default function HalamanPengeluaran() {
     setModalBuka(true)
   }
 
+  // Aksi cepat navbar: /pengeluaran?tambah=1 membuka form tambah (query dibersihkan, replace)
+  useEffect(() => {
+    if (searchParams.get('tambah') !== '1') return
+    bukaTambah()
+    const berikut = new URLSearchParams(searchParams)
+    berikut.delete('tambah')
+    setSearchParams(berikut, { replace: true })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchParams, setSearchParams])
+
   function bukaEdit(e: Expense) {
     setEditId(e.id)
     setTanggal(e.tanggal)
@@ -106,7 +118,6 @@ export default function HalamanPengeluaran() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-xl font-bold text-neutral-900">Catatan Pengeluaran</h2>
           <p className="text-xs text-neutral-500">Biaya operasional warung (listrik, sewa, kemasan, dll).</p>
         </div>
 

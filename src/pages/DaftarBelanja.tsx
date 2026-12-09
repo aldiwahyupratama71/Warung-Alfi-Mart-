@@ -163,7 +163,6 @@ export default function HalamanDaftarBelanja() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-xl font-bold text-neutral-900">Daftar Belanja (Restock)</h2>
           <p className="text-xs text-neutral-500">Pantau barang stok menipis, catat rencana belanja, dan kirim ke WhatsApp.</p>
         </div>
 

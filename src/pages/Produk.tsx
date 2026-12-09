@@ -1,7 +1,7 @@
-import { useMemo, useState, type FormEvent } from 'react'
-import { Link } from 'react-router-dom'
+import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { Link, useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Archive, RotateCcw } from 'lucide-react'
+import { AlertTriangle, Archive, RotateCcw } from 'lucide-react'
 import { formatRupiah, formatStok } from '../lib/format'
 import {
   ambilKategori,
@@ -59,6 +59,11 @@ export default function HalamanProduk() {
   const produkList = qProduk.data ?? []
   const kategoriList = qKategori.data ?? []
 
+  // Sorotan produk dari pencarian navbar (?sorot=<id>)
+  const [searchParams, setSearchParams] = useSearchParams()
+  const [sorotId, setSorotId] = useState<string | null>(null)
+  const [pesanSorot, setPesanSorot] = useState<string | null>(null)
+
   const produkAktif = useMemo(() => produkList.filter((p) => p.aktif), [produkList])
   const produkArsip = useMemo(() => produkList.filter((p) => !p.aktif), [produkList])
 
@@ -70,6 +75,37 @@ export default function HalamanProduk() {
       return p.category_id === filterKategori
     })
   }, [tab, produkAktif, produkArsip, filterKategori])
+
+  /** ?sorot=<id> dari pencarian navbar: pilih tab yang tepat, lepas filter, lalu sorot */
+  useEffect(() => {
+    const id = searchParams.get('sorot')
+    if (!id || qProduk.isPending) return
+    const produk = produkList.find((p) => p.id === id)
+    if (produk) {
+      setTab(produk.aktif ? 'aktif' : 'arsip')
+      setFilterKategori('semua')
+      setPesanSorot(null)
+      setSorotId(id)
+      // Sorotan hanya sebentar supaya tidak mengganggu
+      window.setTimeout(() => setSorotId(null), 2400)
+    } else {
+      setPesanSorot('Produk yang dicari tidak ditemukan. Mungkin sudah dihapus dari daftar.')
+    }
+    const berikut = new URLSearchParams(searchParams)
+    berikut.delete('sorot')
+    setSearchParams(berikut, { replace: true })
+  }, [searchParams, qProduk.isPending, produkList, setSearchParams])
+
+  /** Gulir ke kartu yang disorot setelah tab/filter diterapkan */
+  useEffect(() => {
+    if (!sorotId) return
+    const waktu = window.setTimeout(() => {
+      document
+        .getElementById(`produk-${sorotId}`)
+        ?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+    }, 80)
+    return () => window.clearTimeout(waktu)
+  }, [sorotId])
 
   function bukaTambah() {
     setEditItem(null)
@@ -231,7 +267,6 @@ export default function HalamanProduk() {
     <div className="space-y-5">
       {/* Header + Tombol Aksi */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-xl font-bold text-neutral-900">Produk</h2>
         <div className="flex flex-wrap gap-2">
           <Link
             to="/barang-tidak-laku"
@@ -263,6 +298,13 @@ export default function HalamanProduk() {
       {pesanSukses && (
         <div className="animasi-muncul rounded-2xl border border-ok/30 bg-green-50 p-3 text-sm font-medium text-ok">
           {pesanSukses}
+        </div>
+      )}
+
+      {pesanSorot && (
+        <div className="animasi-muncul flex items-start gap-2 rounded-2xl border border-warn/40 bg-amber-50 p-3 text-sm font-medium text-amber-800">
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>{pesanSorot}</span>
         </div>
       )}
 
@@ -347,8 +389,13 @@ export default function HalamanProduk() {
                 return (
                   <div
                     key={p.id}
-                    className={`flex flex-col justify-between rounded-2xl border bg-white p-4 shadow-xs ${
-                      !p.aktif ? 'border-neutral-200 opacity-60' : 'border-neutral-200'
+                    id={`produk-${p.id}`}
+                    className={`flex flex-col justify-between rounded-2xl border bg-white p-4 shadow-xs transition-shadow ${
+                      sorotId === p.id
+                        ? 'border-sky ring-2 ring-sky ring-offset-2'
+                        : !p.aktif
+                          ? 'border-neutral-200 opacity-60'
+                          : 'border-neutral-200'
                     }`}
                   >
                     <div>

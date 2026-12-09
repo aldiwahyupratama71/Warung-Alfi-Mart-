@@ -17,7 +17,6 @@ export default function HalamanLainnya() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-xl font-bold">Menu Lainnya</h1>
         <p className="text-xs text-muted">Semua halaman di luar menu utama.</p>
       </div>
 

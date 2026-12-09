@@ -292,7 +292,6 @@ export default function QrBayar() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h2 className="text-xl font-bold text-ink">QR &amp; Rekening Bayar</h2>
           <p className="text-sm text-muted">
             Kelola gambar QRIS dan nomor rekening bank / dompet digital untuk pembayaran di Kasir.
           </p>

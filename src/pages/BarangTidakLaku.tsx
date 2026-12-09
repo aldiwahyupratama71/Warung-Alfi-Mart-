@@ -38,7 +38,6 @@ export default function BarangTidakLakuPage() {
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-bold text-ink">Barang Tidak Laku</h1>
           <p className="text-xs text-muted">
             Produk aktif yang tidak terjual selama {periode} hari terakhir, urut dari modal tertahan terbesar.
           </p>

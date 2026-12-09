@@ -75,7 +75,6 @@ export default function HalamanSaldoLayanan() {
   return (
     <div className="space-y-5">
       <div>
-        <h2 className="text-xl font-bold text-ink">Saldo Layanan</h2>
         <p className="text-sm text-muted">
           Saldo = jumlah semua entri. Isi saldo saat deposit ke agen, koreksi bila saldo fisik beda.
         </p>

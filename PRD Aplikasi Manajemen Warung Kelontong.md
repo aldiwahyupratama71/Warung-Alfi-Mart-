@@ -213,6 +213,26 @@ Data pengeluaran, kerugian barang, daftar belanja, pelanggan, dan kasbon (FR-11 
 
 **Kriteria diterima:** hasil cetak muat rapi di A4 walau produk puluhan; produk arsip tidak ikut tercetak.
 
+FR-20 Kerangka Navigasi: Sidebar, Navbar, dan Navigasi Bawah HP (P1)
+Sidebar laptop (sudah dibuat): Beranda di paling atas tanpa judul grup, lalu tiga grup:
+
+• Harian: Kasir, Produk, Stok (selalu terbuka)
+• Keuangan: Laporan, Pengeluaran, Kasbon Pelanggan, Saldo Layanan, QR & Rekening Bayar
+• Kelola Barang: Daftar Belanja, Barang Rusak/Hilang, Barang Tidak Laku, Cetak Daftar Harga
+• Grup Keuangan dan Kelola Barang bisa dilipat dan pilihannya diingat; grup yang berisi halaman aktif otomatis terbuka; badge total tampil di judul grup yang terlipat; sidebar bisa diciutkan menjadi kolom ikon
+Navbar atas laptop:
+• Tanggal hari ini dan judul halaman
+• Pencarian cepat produk (tombol / atau Ctrl+K): foto kecil, nama, jenis, harga jual, satuan, stok; harga modal tidak pernah tampil; disembunyikan di halaman Kasir
+• Aksi cepat: Transaksi baru, Layanan (pulsa/token/DANA), Barang masuk, Catat pengeluaran
+• Lonceng peringatan: stok menipis, saldo layanan di bawah batas minimum, dan total kasbon yang belum dibayar, dari data yang sudah ada
+• Indikator koneksi: titik hijau saat terhubung; pita peringatan saat koneksi putus karena aplikasi hanya bisa dipakai online
+• Menu akun: email, Pengaturan, Keluar, dan Mode Kasir saat fitur itu ada (FR-10)
+HP:
+• Bar atas tipis berisi judul halaman, ikon pencarian layar penuh, lonceng, dan avatar akun; tidak ada Aksi cepat
+• Navigasi bawah berbentuk kapsul hitam dengan lima item (Beranda, Kasir, Produk, Stok, Lainnya), label selalu tampil, dan lampu biru langit pada tab aktif
+• Halaman Lainnya memuat grup Keuangan dan Kelola Barang dengan item yang sama seperti sidebar
+Kriteria diterima: tiap menu hanya muncul di satu tempat dan daftar menu berasal dari satu konfigurasi; tab aktif mengikuti alamat halaman (termasuk saat refresh atau membuka tautan langsung); navbar dan navigasi bawah tidak tampil di halaman Login; navigasi bawah tidak menutupi tombol Simpan Transaksi di Kasir; pencarian di navbar tidak pernah menampilkan harga modal; seluruh navigasi bisa dipakai dengan keyboard.
+
 ## 5. Aturan Bisnis
 
 1. **Laba transaksi** = jumlah dari (harga jual − harga modal) × jumlah per item, memakai harga saat transaksi

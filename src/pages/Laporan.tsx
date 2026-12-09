@@ -58,7 +58,6 @@ export default function HalamanLaporan() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-xl font-bold text-neutral-900">Laporan & Ringkasan</h2>
           <p className="text-xs text-neutral-500">Pantau omzet, laba kotor, pengeluaran, kerugian barang, dan laba bersih.</p>
         </div>
 

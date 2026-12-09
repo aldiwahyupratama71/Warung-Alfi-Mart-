@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useAutoAnimate } from '@formkit/auto-animate/react'
 import { AlertTriangle, Building2, Check, CheckCircle2, Copy, QrCode as QrIcon, Smartphone } from 'lucide-react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { formatRupiah, formatStok } from '../lib/format'
 import { ambilProduk, type Produk } from '../lib/products'
 import {
@@ -63,6 +63,17 @@ export default function HalamanKasir() {
   // Transaksi layanan (terpisah dari keranjang barang)
   const [modalLayanan, setModalLayanan] = useState(false)
   const [suksesLayanan, setSuksesLayanan] = useState<string | null>(null)
+
+  // Aksi cepat navbar: /kasir?layanan=1 membuka form Layanan lalu membersihkan query
+  const [searchParams, setSearchParams] = useSearchParams()
+  useEffect(() => {
+    if (searchParams.get('layanan') !== '1') return
+    setTab('kasir')
+    setModalLayanan(true)
+    const berikut = new URLSearchParams(searchParams)
+    berikut.delete('layanan')
+    setSearchParams(berikut, { replace: true })
+  }, [searchParams, setSearchParams])
 
   useEffect(() => {
     if (!suksesLayanan) return
@@ -267,7 +278,6 @@ export default function HalamanKasir() {
     <div className="space-y-4">
       {/* Header + Tab Kasir / Riwayat */}
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-xl font-bold text-neutral-900">Kasir</h2>
         <div className="flex rounded-xl bg-neutral-200 p-1">
           <button
             type="button"

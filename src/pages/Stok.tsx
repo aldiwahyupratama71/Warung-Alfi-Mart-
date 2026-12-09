@@ -50,6 +50,21 @@ export default function HalamanStok() {
     }
   }, [searchParams, produkList, setSearchParams])
 
+  // Aksi cepat navbar: /stok?barang_masuk=1 membuka form tanpa produk terpilih.
+  // Param dihapus dengan replace agar tombol Kembali tidak membuka form lagi.
+  useEffect(() => {
+    if (searchParams.get('barang_masuk') !== '1') return
+    setPilihProdukMasuk(null)
+    setJumlahMasuk('')
+    setHargaModalBaru('')
+    setCatatanMasuk('')
+    setErrorMasuk(null)
+    setMasukBuka(true)
+    const berikut = new URLSearchParams(searchParams)
+    berikut.delete('barang_masuk')
+    setSearchParams(berikut, { replace: true })
+  }, [searchParams, setSearchParams])
+
   // Produk dengan stok menipis (stok <= stok_minimum dan aktif)
   const stokMenipisList = useMemo(() => {
     return produkList.filter((p) => p.aktif && p.stok <= p.stok_minimum)
@@ -125,7 +140,6 @@ export default function HalamanStok() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-xl font-bold text-neutral-900">Stok</h2>
           <p className="text-xs text-neutral-500">Kelola barang masuk dan koreksi stok fisik.</p>
         </div>
 
@@ -316,14 +330,41 @@ export default function HalamanStok() {
       )}
 
       {/* Modal Barang Masuk */}
-      {masukBuka && pilihProdukMasuk && (
+      {masukBuka && (
         <div className="animasi-latar fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-0 sm:items-center sm:p-4">
           <div className="max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-t-3xl bg-white p-5 sm:rounded-3xl">
             <h3 className="text-lg font-bold text-neutral-900">Barang Masuk (Kulakan)</h3>
-            <p className="mt-1 text-sm text-neutral-600">
-              Barang: <span className="font-semibold text-neutral-900">{pilihProdukMasuk.nama}</span>
-            </p>
 
+            {pilihProdukMasuk ? (
+              <p className="mt-1 text-sm text-neutral-600">
+                Barang: <span className="font-semibold text-neutral-900">{pilihProdukMasuk.nama}</span>
+              </p>
+            ) : (
+              <div className="mt-3 space-y-2">
+                <p className="text-sm text-neutral-600">
+                  Ketik nama barang yang datang, lalu pilih dari daftar:
+                </p>
+                <ProductSearch
+                  produkList={produkList}
+                  autoFocus
+                  onPilih={(p) => {
+                    setPilihProdukMasuk(p)
+                    setJumlahMasuk('1')
+                    setHargaModalBaru('')
+                    setErrorMasuk(null)
+                  }}
+                />
+                <button
+                  type="button"
+                  onClick={() => setMasukBuka(false)}
+                  className="min-h-11 w-full rounded-xl border border-neutral-300 font-medium text-neutral-700"
+                >
+                  Batal
+                </button>
+              </div>
+            )}
+
+            {pilihProdukMasuk && (
             <form
               onSubmit={(e) => {
                 e.preventDefault()
@@ -399,6 +440,7 @@ export default function HalamanStok() {
                 </button>
               </div>
             </form>
+            )}
           </div>
         </div>
       )}
